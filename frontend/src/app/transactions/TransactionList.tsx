@@ -34,6 +34,8 @@ import { useTransactions } from '@/hooks/useTransactions';
 import { useItemCategories } from '@/hooks/useItemCategories';
 import { useCategories } from '@/hooks/useCategories';
 import { useAccounts } from '@/hooks/useAccounts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { accountsApi } from '@/lib/api/accounts.api';
 
 interface TransactionItem {
     id: string;
@@ -59,6 +61,9 @@ interface Transaction {
     user_name?: string;
     receipt_url?: string;
     target_account_id?: string;
+    is_card_payment?: boolean;
+    can_reverse_card_payment?: boolean;
+    reverses_card_payment_id?: string;
     target_account_name?: string;
     merchant?: string | null;
     items?: TransactionItem[];
@@ -71,6 +76,21 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
     const { transactions, deleteTransaction: deleteTxMutation, updateTransaction: updateTxMutation, exportTransactions, isLoading: txLoading } = useTransactions({ scope });
     const { categories, isLoading: catLoading } = useCategories();
     const { accounts, isLoading: accLoading } = useAccounts();
+    const queryClient = useQueryClient();
+    const reversedPayments = new Set(transactions.map((transaction: Transaction) => transaction.reverses_card_payment_id).filter(Boolean));
+    const reversePayment = useMutation({
+        mutationFn: async (transaction: Transaction) => {
+            if (!transaction.account_id || !transaction.target_account_id) throw new Error('No encontramos las cuentas del abono.');
+            return accountsApi.payCreditCard(transaction.target_account_id, {
+                id: crypto.randomUUID(),
+                account_id: transaction.account_id,
+                amount: String(transaction.amount),
+                reverse_payment_id: transaction.id,
+            });
+        },
+        onSuccess: () => queryClient.invalidateQueries({ predicate: ({ queryKey }) =>
+            ['accounts', 'dashboard', 'transactions'].includes(String(queryKey[0])) }),
+    });
 
     const [expandedId, setExpandedId] = useState<string | null>(movementId ?? null);
     const [isDeleting, setIsDeleting] = useState<string | null>(null);
@@ -219,7 +239,8 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
         let filtered = (transactions as Transaction[]).filter(t =>
             (!movementId || t.id === movementId) &&
             (!month || String(t.date).slice(0, 7) === month) &&
-            (!accountIds.length || accountIds.includes(t.account_id ?? ""))
+            (!accountIds.length || accountIds.includes(t.account_id ?? "") ||
+                (t.is_card_payment && accountIds.includes(t.target_account_id ?? "")))
         );
 
         if (filter === 'income') {
@@ -590,7 +611,15 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                                                                         </div>
                                                                     </div>
                                                                 )}
-                                                                <div className="flex justify-end space-x-3">
+                                                                {t.is_card_payment ? (
+                                                                    <div className="flex flex-wrap items-center justify-end gap-3">
+                                                                        {reversedPayments.has(t.id) && <p className="text-sm text-foreground/60">Abono revertido</p>}
+                                                                        {t.can_reverse_card_payment && <Button variant="outline" size="sm" disabled={reversePayment.isPending} onClick={() => {
+                                                                                if (confirm('¿Registrar una reversión de este abono?')) reversePayment.mutate(t);
+                                                                            }}>Revertir abono</Button>}
+                                                                        {reversePayment.variables?.id === t.id && reversePayment.error && <p role="alert" className="text-sm text-rose-600">{reversePayment.error.message}</p>}
+                                                                    </div>
+                                                                ) : <div className="flex justify-end space-x-3">
                                                                     <Button variant="ghost" size="sm" className="text-foreground/40 hover:text-primary hover:bg-primary/10 group transition-all rounded-xl" onClick={() => startEditing(t)}>
                                                                         <Edit2 size={16} className="mr-2 group-hover:scale-110 transition-transform" />
                                                                         Editar
@@ -605,7 +634,7 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                                                                         <Trash2 size={16} className="mr-2 group-hover:scale-110 transition-transform" />
                                                                         Eliminar
                                                                     </Button>
-                                                                </div>
+                                                                </div>}
                                                             </>
                                                         )}
                                                     </div>

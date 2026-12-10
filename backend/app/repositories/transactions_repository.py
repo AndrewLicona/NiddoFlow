@@ -213,12 +213,14 @@ class TransactionsRepository(BaseRepository):
         return (res.data or [None])[0]
 
     async def get_accounts_by_family(self, family_id: str):
-        accounts = await self.prisma.account.find_many(where={"family_id": family_id})
-        return type('obj', (object,), {'data': [a.dict() for a in accounts]})
+        return self.db.table('accounts').select('*').eq('family_id', family_id).execute()
 
     async def get_account_by_id(self, account_id: str):
-        acc = await self.prisma.account.find_unique(where={"id": account_id})
-        return type('obj', (object,), {'data': [acc.dict()] if acc else []})
+        return self.db.table('accounts').select('*').eq('id', account_id).execute()
+
+    def get_card_payment_reversals(self, family_id: str):
+        return (self.db.table('transactions').select('id,reverses_card_payment_id')
+                .eq('family_id', family_id).not_.is_('reverses_card_payment_id', 'null').execute().data)
 
     # Nota: el saldo de la cuenta NO se actualiza desde el codigo. Lo mantiene
     # el trigger de la base de datos `sync_account_balances_on_transaction_change`.

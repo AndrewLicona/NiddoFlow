@@ -78,4 +78,7 @@ class TransactionResponse(TransactionBase):
     account_name: Optional[str] = None
     user_name: Optional[str] = None
     target_account_id: Optional[UUID] = None
+    is_card_payment: bool = False
+    can_reverse_card_payment: bool = False
+    reverses_card_payment_id: Optional[UUID] = None
     items: Optional[List[TransactionItemResponse]] = []

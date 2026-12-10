@@ -17,12 +17,14 @@
 > Este paso se documenta porque **cualquier base nueva** (pruebas, staging o
 > una restauración de respaldo) necesita la misma migración antes de desplegar.
 
-Hay **dos** migraciones, y las dos son necesarias:
+Las siguientes migraciones de 2026-10-30 son necesarias:
 
 | Archivo | Qué hace |
 |---|---|
 | `supabase/migrations/20261030_improvements.sql` | Tablas y columnas nuevas, RLS, `budgets.category_id` a `SET NULL`. |
 | `supabase/migrations/20261030_debts_category_set_null.sql` | `debts.category_id` a `SET NULL`, para que borrar una categoría con deudas asociadas no se bloquee. Un solo bloque `DO`: es atómico y se puede aplicar sobre el pooler. |
+
+Para habilitar tarjetas de crédito, aplica después `supabase/migrations/20261210200143_credit_cards.sql` desde el SQL Editor o una conexión directa, antes de desplegar el frontend actualizado. La migración conserva las cuentas, los saldos y los movimientos existentes. Las cuentas anteriores reciben el tipo predeterminado `cash`. En el entorno desechable, `scripts/verify_schema_in_docker.py` comprueba también compras, abonos, reintentos y reversiones.
 
 Las nuevas funcionalidades (productos de factura con categoría, categorías
 propias, lista de necesidades, metas, cuentas del hogar, importador bancario)

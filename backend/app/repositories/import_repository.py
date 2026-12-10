@@ -12,9 +12,9 @@ class ImportRepository(BaseRepository):
         return type('obj', (object,), {'data': [profile.dict()] if profile else []})
 
     async def get_accounts_by_family(self, family_id: str) -> List[dict]:
-        res = self.db.table("accounts").select("id, name, type, user_id, balance") \
+        res = self.db.table("accounts").select("*") \
             .eq("family_id", family_id).execute()
-        return res.data or []
+        return [account for account in res.data or [] if account.get('kind') != 'credit_card']
 
     async def get_categories_by_family(self, family_id: str) -> List[dict]:
         """Categorías visibles para la familia: las globales por defecto y las propias."""

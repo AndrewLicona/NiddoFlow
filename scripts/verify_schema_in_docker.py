@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA_SQL = os.path.join(ROOT, "supabase", "schema.sql")
 MIGRATIONS_DIR = os.path.join(ROOT, "supabase", "migrations")
 AUTH_STUB_SQL = os.path.join(ROOT, "scripts", "test_auth_stub.sql")
+CREDIT_CARDS_TEST_SQL = os.path.join(ROOT, "scripts", "test_credit_cards.sql")
 
 IMAGEN = "postgres:16-alpine"
 PUERTO = 55433
@@ -202,6 +203,9 @@ def main() -> int:
             "group by family_id, lower(name), type having count(*) > 1) d",
         )
         check("no hay categorias duplicadas", duplicados == "0", f"-> {duplicados}")
+
+        ok_cards, detail = aplicar(NOMBRE, CREDIT_CARDS_TEST_SQL)
+        check("compras, abonos y reversiones de tarjeta", ok_cards, detail[-500:] if not ok_cards else "")
 
         print(f"\n== RESULTADO: {ok} OK, {fail} FALLOS ==")
         return 1 if fail else 0

@@ -10,4 +10,6 @@ export const accountsApi = {
             body: JSON.stringify(data),
         });
     },
+    payCreditCard: (cardId: string, data: { id: string; account_id: string; amount: string; reverse_payment_id?: string }) =>
+        fetchWithAuth(`/accounts/${cardId}/payments`, { method: 'POST', body: JSON.stringify(data) }),
 };

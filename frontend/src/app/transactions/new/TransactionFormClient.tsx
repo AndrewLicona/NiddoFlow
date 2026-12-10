@@ -27,6 +27,7 @@ interface Account {
     id: string;
     name: string;
     balance: number;
+    kind?: 'cash' | 'credit_card';
 }
 
 interface Props {
@@ -473,11 +474,13 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                     <div className="md:col-span-1">
                         {accounts.length > 0 ? (
                             <ChoiceSheet
+                                key={type === 'expense' ? 'expense-accounts' : 'cash-accounts'}
                                 label="Cuenta de Origen"
                                 name="accountId"
+                                required
                             >
-                                {accounts.map((a: Account) => (
-                                    <option key={a.id} value={a.id}>{a.name} ({formatCurrency(a.balance)})</option>
+                                {accounts.filter(a => type === 'expense' || a.kind !== 'credit_card').map(a => (
+                                    <option key={a.id} value={a.id}>{a.name} ({a.kind === 'credit_card' ? `deuda ${formatCurrency(Math.max(0, -a.balance))}` : formatCurrency(a.balance)})</option>
                                 ))}
                             </ChoiceSheet>
                         ) : (
@@ -505,7 +508,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                 required
                             >
                                 <option value="">Selecciona cuenta destino</option>
-                                {accounts.map((a: Account) => (
+                                {accounts.filter(a => a.kind !== 'credit_card').map(a => (
                                     <option key={a.id} value={a.id}>{a.name} ({formatCurrency(a.balance)})</option>
                                 ))}
                             </ChoiceSheet>

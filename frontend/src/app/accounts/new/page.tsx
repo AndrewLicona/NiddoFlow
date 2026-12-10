@@ -8,22 +8,24 @@ import { Card } from '@/components/ui/molecules/Card';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
 
-export default async function NewAccountPage() {
+export default async function NewAccountPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
     const supabase = await createClient()
     const { data: { session } } = await supabase.auth.getSession()
 
     if (!session) redirect('/login')
+    const isCard = (await searchParams).kind === 'credit_card'
 
     return (
         <main className="max-w-2xl mx-auto p-4 md:p-8">
             <PageHeader
-                title="Nueva Cuenta"
-                description="Crea una cuenta para registrar tus movimientos (Ej. Efectivo, Banco, Ahorros)."
+                title={isCard ? 'Nueva tarjeta de crédito' : 'Nueva Cuenta'}
+                description={isCard ? 'Configura el cupo y los días de corte y pago de tu tarjeta.' : 'Crea una cuenta para registrar tus movimientos (Ej. Efectivo, Banco, Ahorros).'}
                 backHref="/accounts"
             />
 
             <Card variant="glass" className="mt-8">
                 <form action={createAccount} className="space-y-6">
+                    {isCard && <input type="hidden" name="kind" value="credit_card" />}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Name */}
                         <div className="md:col-span-2">
@@ -47,8 +49,12 @@ export default async function NewAccountPage() {
                             </InputField>
                         </div>
 
-                        {/* Initial Balance */}
-                        <div className="md:col-span-1">
+                        {isCard ? <>
+                            <InputField label="Cupo total" name="credit_limit" type="number" step="0.01" min="0.01" required />
+                            <InputField label="Día de corte" name="statement_day" type="number" min="1" max="31" required />
+                            <InputField label="Día límite de pago" name="payment_day" type="number" min="1" max="31" required />
+                            <InputField label="Deuda actual al agregar la tarjeta" name="opening_debt" type="number" min="0" step="0.01" defaultValue="0" />
+                        </> : <div className="md:col-span-1">
                             <InputField
                                 label="Saldo Inicial"
                                 name="balance"
@@ -57,7 +63,7 @@ export default async function NewAccountPage() {
                                 defaultValue="0.00"
                                 placeholder="0.00"
                             />
-                        </div>
+                        </div>}
                     </div>
 
                     <div className="flex justify-end space-x-3 pt-6 border-t border-gray-100">
@@ -67,7 +73,7 @@ export default async function NewAccountPage() {
                             </Button>
                         </Link>
                         <SubmitButton>
-                            Crear Cuenta
+                            {isCard ? 'Crear tarjeta' : 'Crear Cuenta'}
                         </SubmitButton>
                     </div>
                 </form>
