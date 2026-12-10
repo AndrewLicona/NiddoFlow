@@ -23,10 +23,18 @@ export async function createAccount(formData: FormData) {
     const headers = await getAuthHeader()
     if (!headers) redirect('/login')
 
+    const isCard = formData.get('kind') === 'credit_card'
     const rawData = {
         name: formData.get('name'),
         type: formData.get('type'),
-        balance: Number(formData.get('balance')),
+        balance: isCard ? 0 : Number(formData.get('balance')),
+        ...(isCard && {
+            kind: 'credit_card',
+            credit_limit: formData.get('credit_limit'),
+            statement_day: Number(formData.get('statement_day')),
+            payment_day: Number(formData.get('payment_day')),
+            opening_debt: formData.get('opening_debt') || '0',
+        }),
     }
 
     const res = await fetch(`${API_URL}/accounts/`, {
@@ -41,5 +49,5 @@ export async function createAccount(formData: FormData) {
     }
 
     revalidatePath('/', 'layout')
-    redirect('/transactions/new')
+    redirect(isCard ? '/accounts' : '/transactions/new')
 }

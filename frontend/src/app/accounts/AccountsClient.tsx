@@ -8,9 +8,22 @@ import { Typography } from "@/components/ui/atoms/Typography";
 import { Button } from "@/components/ui/atoms/Button";
 import { Plus, CreditCard, Wallet, Banknote } from "lucide-react";
 import Link from "next/link";
+import CardPaymentForm from './CardPaymentForm';
+
+interface Account {
+    id: string;
+    name: string;
+    type: 'personal' | 'joint';
+    kind?: 'cash' | 'credit_card';
+    balance: number;
+    credit_limit?: string | number;
+    statement_day?: number;
+    payment_day?: number;
+}
 
 export default function AccountsClient() {
     const { accounts, isLoading } = useAccounts();
+    const fundingAccounts = (accounts as Account[]).filter(account => account.kind !== 'credit_card');
 
     if (isLoading) {
         return (
@@ -24,20 +37,28 @@ export default function AccountsClient() {
         <main className="max-w-5xl mx-auto p-4 md:p-8 space-y-8 min-h-screen pb-24">
             <PageHeader
                 title="Mis Cuentas"
-                description="Gestión centralizada de tus activos y billeteras."
+                description="Administra tus cuentas y tarjetas de crédito."
                 backHref="/"
                 actions={
-                    <Link href="/accounts/new">
-                        <Button size="sm">
-                            <Plus size={16} className="mr-2" />
-                            Nueva Cuenta
-                        </Button>
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                        <Link href="/accounts/new?kind=credit_card">
+                            <Button size="sm" variant="outline">
+                                <CreditCard size={16} className="mr-2" />
+                                Nueva tarjeta
+                            </Button>
+                        </Link>
+                        <Link href="/accounts/new">
+                            <Button size="sm">
+                                <Plus size={16} className="mr-2" />
+                                Nueva Cuenta
+                            </Button>
+                        </Link>
+                    </div>
                 }
             />
 
             <div className="grid gap-6 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-                {accounts.map((account: any) => (
+                {(accounts as Account[]).map(account => (
                     <Card
                         key={account.id}
                         variant="elevated"
@@ -53,7 +74,7 @@ export default function AccountsClient() {
                                         : "bg-emerald-500/10 text-emerald-600 border-emerald-500/10"
                                     }`}
                             >
-                                {account.type === "personal" ? <Wallet size={24} /> : <CreditCard size={24} />}
+                                {account.kind === 'credit_card' || account.type === 'joint' ? <CreditCard size={24} /> : <Wallet size={24} />}
                             </div>
                             <span
                                 className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest ${account.type === "personal"
@@ -67,7 +88,7 @@ export default function AccountsClient() {
 
                         <div className="space-y-1">
                             <Typography variant="body" className="font-bold opacity-40 uppercase tracking-tighter text-[9px]">
-                                {account.type === "personal" ? "Billetera" : "Cuenta de Ahorros"}
+                                {account.kind === 'credit_card' ? 'Tarjeta de crédito' : account.type === 'personal' ? 'Billetera' : 'Cuenta de Ahorros'}
                             </Typography>
                             <Typography variant="h3" className="truncate text-foreground font-black tracking-tight">
                                 {account.name}
@@ -75,8 +96,20 @@ export default function AccountsClient() {
                         </div>
 
                         <Typography variant="h1" className="mt-4 text-foreground tracking-tighter font-black">
-                            {formatCurrency(account.balance)}
+                            {formatCurrency(account.kind === 'credit_card' ? Math.max(0, -account.balance) : account.balance)}
                         </Typography>
+                        {account.kind === 'credit_card' && (
+                            <>
+                                <p className="text-sm text-foreground/60">Deuda actual</p>
+                                <dl className="mt-4 space-y-1 text-sm">
+                                    <div className="flex justify-between gap-2"><dt>Cupo disponible</dt><dd>{formatCurrency(Math.max(0, Number(account.credit_limit) + account.balance))}</dd></div>
+                                    <div className="flex justify-between gap-2"><dt>Día de corte</dt><dd>{account.statement_day}</dd></div>
+                                    <div className="flex justify-between gap-2"><dt>Día límite de pago</dt><dd>{account.payment_day}</dd></div>
+                                </dl>
+                                <CardPaymentForm cardId={account.id} debt={Math.max(0, -account.balance)} fundingAccounts={fundingAccounts} />
+                                <Link href={`/transactions?account=${account.id}`} className="mt-3 inline-block text-sm font-semibold text-primary underline">Ver movimientos</Link>
+                            </>
+                        )}
                     </Card>
                 ))}
 

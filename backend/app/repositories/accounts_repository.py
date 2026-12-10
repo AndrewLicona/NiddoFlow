@@ -16,3 +16,6 @@ class AccountsRepository(BaseRepository):
 
     def create_transaction(self, tx_data: dict):
         return self.db.table("transactions").insert(tx_data).execute()
+
+    def pay_credit_card(self, params: dict):
+        return self.db.rpc('pay_credit_card', params).execute()

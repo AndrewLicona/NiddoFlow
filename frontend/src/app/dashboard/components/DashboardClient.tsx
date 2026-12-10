@@ -56,6 +56,10 @@ export default function DashboardClient({ user, profile }: DashboardClientProps)
      */
     const monthlyIncome = insightTotals?.income ?? dashboardData?.monthlyIncome ?? 0;
     const monthlyExpense = insightTotals?.expense ?? dashboardData?.monthlyExpense ?? 0;
+    const cardAccounts = accounts.filter((account: { kind?: string }) => account.kind === 'credit_card');
+    const cardDebt = cardAccounts.reduce((total: number, account: { balance: number }) => total + Math.max(0, -account.balance), 0);
+    const cashBalance = accounts.reduce((total: number, account: { kind?: string; balance: number }) =>
+        total + (account.kind === 'credit_card' ? 0 : Number(account.balance)), 0);
 
     // Data processing logic moved here
     const processedBudgets = useMemo(() => {
@@ -121,10 +125,13 @@ export default function DashboardClient({ user, profile }: DashboardClientProps)
                     <div className="absolute top-0 right-0 p-4 text-white opacity-10 group-hover:opacity-20 transition-opacity">
                         <Wallet size={64} strokeWidth={1.5} />
                     </div>
-                    <Typography variant="small" className="text-white font-black uppercase tracking-widest text-[9px] opacity-60">Balance Total</Typography>
-                    <Typography variant="h1" className="mt-1 tracking-tighter text-white">
-                        {statsError ? "—" : formatCurrency(dashboardData?.totalBalance || 0)}
+                    <Typography variant="small" className="text-white font-black uppercase tracking-widest text-[9px] opacity-60">
+                        {cardAccounts.length ? 'Dinero disponible' : 'Balance Total'}
                     </Typography>
+                    <Typography variant="h1" className="mt-1 tracking-tighter text-white">
+                        {cardAccounts.length ? formatCurrency(cashBalance) : statsError ? "—" : formatCurrency(dashboardData?.totalBalance || 0)}
+                    </Typography>
+                    {cardAccounts.length > 0 && <Link href="/accounts" className="relative text-sm text-white underline">Deuda en tarjetas {formatCurrency(cardDebt)}</Link>}
                 </Card>
                 <Card variant="elevated" className="relative overflow-hidden group border-emerald-500/10">
                     <div className="absolute top-0 right-0 p-4 text-emerald-500 opacity-10 group-hover:opacity-20 transition-opacity">

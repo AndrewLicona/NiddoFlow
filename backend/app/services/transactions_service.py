@@ -119,14 +119,16 @@ class TransactionsService(BaseService):
              return []
 
         family_id = profile_res.data[0]['family_id']
+        all_accounts_res = await self.repository.get_accounts_by_family(family_id)
+        all_accounts = all_accounts_res.data or []
+        credit_card_ids = {str(acc['id']) for acc in all_accounts if acc.get('kind') == 'credit_card'}
+        accessible_ids = {str(acc['id']) for acc in all_accounts if not acc.get('user_id') or str(acc['user_id']) == str(user_id)}
 
         if scope == "personal":
             accounts = await self.repository.prisma.account.find_many(where={"user_id": user_id})
             valid_account_ids = [a.id for a in accounts]
         else:
-            all_accounts_res = await self.repository.get_accounts_by_family(family_id)
-            all_accounts = all_accounts_res.data or []
-            valid_account_ids = [acc['id'] for acc in all_accounts if not acc.get('user_id') or str(acc.get('user_id')) == str(user_id)]
+            valid_account_ids = list(accessible_ids)
 
         if not valid_account_ids:
             return []
@@ -137,6 +139,10 @@ class TransactionsService(BaseService):
             transfers = await self.repository.get_transfers_prisma(family_id, start_date, end_date)
             combined = {str(t.id): t for t in tx_data}
             for t in transfers:
+                endpoints = {str(t.account_id), str(t.target_account_id)}
+                if endpoints & credit_card_ids and not endpoints <= accessible_ids:
+                    combined.pop(str(t.id), None)
+                    continue
                 combined[str(t.id)] = t
 
             transactions_data = list(combined.values())
@@ -149,10 +155,22 @@ class TransactionsService(BaseService):
         user_ids = list(set([str(t.user_id) for t in transactions_data if t.user_id]))
         prof_res = await self.repository.get_profiles_by_ids(user_ids) if user_ids else None
         profile_map = {str(p['id']): p['full_name'] for p in (prof_res.data if prof_res else [])}
+        reversed_payments = {}
+        if credit_card_ids and transactions_data:
+            reversed_payments = {str(row['id']): row['reverses_card_payment_id']
+                                 for row in self.repository.get_card_payment_reversals(family_id)}
+        reversed_ids = set(reversed_payments.values())
 
         enriched = []
         for t in transactions_data:
+            endpoints = {str(t.account_id), str(t.target_account_id)}
+            is_card_payment = t.type == 'transfer' and bool(endpoints & credit_card_ids)
+            if is_card_payment and not endpoints <= accessible_ids:
+                continue
             tx_dict = t.model_dump() if hasattr(t, 'model_dump') else dict(t)
+            tx_dict['is_card_payment'] = is_card_payment
+            tx_dict['can_reverse_card_payment'] = is_card_payment and str(t.target_account_id) in credit_card_ids and str(t.id) not in reversed_ids
+            tx_dict['reverses_card_payment_id'] = reversed_payments.get(str(t.id)) if is_card_payment else None
             tx_dict['category_name'] = t.category.name if getattr(t, 'category', None) else None
             tx_dict['account_name'] = t.account.name if getattr(t, 'account', None) else None
             tx_dict['user_name'] = profile_map.get(str(t.user_id))
@@ -249,6 +267,7 @@ class TransactionsService(BaseService):
         old_tx = old_tx_res.data[0]
         if str(old_tx['family_id']) != str(family_id):
             raise Exception("Not authorized")
+        await self._check_card_transaction_edit(user_id, old_tx, updates)
 
         data = {**updates}
         items = data.pop('items', None)
@@ -301,6 +320,22 @@ class TransactionsService(BaseService):
         transaction = tx_res.data[0]
         if str(transaction['family_id']) != str(family_id):
             raise Exception("Not authorized")
+        await self._check_card_transaction_edit(user_id, transaction, {})
 
         await self.repository.delete_transaction(transaction_id, family_id)
         return True
+
+    async def _check_card_transaction_edit(self, user_id: str, transaction: dict, updates: dict):
+        account_ids = {str(value) for value in (
+            transaction.get('account_id'), transaction.get('target_account_id'),
+            updates.get('account_id'), updates.get('target_account_id'),
+        ) if value}
+        for account_id in account_ids:
+            result = await self.repository.get_account_by_id(account_id)
+            account = (result.data or [{}])[0]
+            if account.get('kind') != 'credit_card':
+                continue
+            if account['type'] == 'personal' and str(account['user_id']) != str(user_id):
+                raise ValueError('No tienes acceso a esta tarjeta')
+            if transaction['type'] == 'transfer':
+                raise ValueError('Usa la opción Revertir abono para corregir un pago de tarjeta')
