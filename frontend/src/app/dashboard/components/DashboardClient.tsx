@@ -6,12 +6,14 @@ import { useTransactions } from "@/hooks/useTransactions";
 import { useBudgets } from "@/hooks/useBudgets";
 import { useInsights } from "@/hooks/useInsights";
 import { formatCurrency } from "@/utils/format";
+import { summarizeAccounts } from "@/utils/accountBalances";
 import { Typography } from "@/components/ui/atoms/Typography";
 import { Button } from "@/components/ui/atoms/Button";
 import { Card } from "@/components/ui/molecules/Card";
 import { PageHeader } from "@/components/ui/molecules/PageHeader";
 import {
     Wallet,
+    Users,
     History as LucideHistory,
     ArrowUpCircle,
     ArrowDownCircle,
@@ -56,10 +58,10 @@ export default function DashboardClient({ user, profile }: DashboardClientProps)
      */
     const monthlyIncome = insightTotals?.income ?? dashboardData?.monthlyIncome ?? 0;
     const monthlyExpense = insightTotals?.expense ?? dashboardData?.monthlyExpense ?? 0;
-    const cardAccounts = accounts.filter((account: { kind?: string }) => account.kind === 'credit_card');
-    const cardDebt = cardAccounts.reduce((total: number, account: { balance: number }) => total + Math.max(0, -account.balance), 0);
-    const cashBalance = accounts.reduce((total: number, account: { kind?: string; balance: number }) =>
-        total + (account.kind === 'credit_card' ? 0 : Number(account.balance)), 0);
+    const balanceCards = [
+        { label: 'Balance personal', Icon: Wallet, color: 'bg-indigo-600 dark:bg-indigo-900 shadow-indigo-500/20', ...summarizeAccounts(accounts, 'personal') },
+        { label: 'Balance familiar', Icon: Users, color: 'bg-emerald-700 dark:bg-emerald-900 shadow-emerald-500/20', ...summarizeAccounts(accounts, 'joint') },
+    ];
 
     // Data processing logic moved here
     const processedBudgets = useMemo(() => {
@@ -120,19 +122,21 @@ export default function DashboardClient({ user, profile }: DashboardClientProps)
             )}
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-8">
-                <Card variant="elevated" className="col-span-2 md:col-span-1 relative overflow-hidden group bg-indigo-600 dark:bg-indigo-900 shadow-indigo-500/20 border-none">
-                    <div className="absolute top-0 right-0 p-4 text-white opacity-10 group-hover:opacity-20 transition-opacity">
-                        <Wallet size={64} strokeWidth={1.5} />
-                    </div>
-                    <Typography variant="small" className="text-white font-black uppercase tracking-widest text-[9px] opacity-60">
-                        {cardAccounts.length ? 'Dinero disponible' : 'Balance Total'}
-                    </Typography>
-                    <Typography variant="h1" className="mt-1 tracking-tighter text-white">
-                        {cardAccounts.length ? formatCurrency(cashBalance) : statsError ? "—" : formatCurrency(dashboardData?.totalBalance || 0)}
-                    </Typography>
-                    {cardAccounts.length > 0 && <Link href="/accounts" className="relative text-sm text-white underline">Deuda en tarjetas {formatCurrency(cardDebt)}</Link>}
-                </Card>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
+                {balanceCards.map(({ label, Icon, color, cash, cardDebt, hasCards }) => (
+                    <Card key={label} variant="elevated" className={`col-span-2 sm:col-span-1 relative overflow-hidden group border-none ${color}`}>
+                        <div className="absolute top-0 right-0 p-4 text-white opacity-10 group-hover:opacity-20 transition-opacity">
+                            <Icon size={64} strokeWidth={1.5} />
+                        </div>
+                        <Typography variant="small" className="text-white font-black uppercase tracking-widest text-[9px] opacity-80">
+                            {label}
+                        </Typography>
+                        <Typography variant="h2" className="mt-1 tracking-tighter text-white">
+                            {accountsError ? "—" : formatCurrency(cash)}
+                        </Typography>
+                        {hasCards && <Link href="/accounts" className="relative text-sm text-white underline">Deuda en tarjetas {formatCurrency(cardDebt)}</Link>}
+                    </Card>
+                ))}
                 <Card variant="elevated" className="relative overflow-hidden group border-emerald-500/10">
                     <div className="absolute top-0 right-0 p-4 text-emerald-500 opacity-10 group-hover:opacity-20 transition-opacity">
                         <TrendingUp size={64} strokeWidth={1.5} />
