@@ -2,7 +2,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import { uploadReceiptFile } from '@/utils/receipts';
+import { transactionsApi } from '@/lib/api/transactions.api';
 import { ReadReceipt } from './ReadReceipt';
 import { formatCurrency } from '@/utils/format';
 import { Typography } from '@/components/ui/atoms/Typography';
@@ -109,32 +110,19 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
         end: new Date().toISOString().split('T')[0]
     });
     const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
+    // El enlace caduca: se pide uno nuevo cada vez que se abre el comprobante.
+    const openReceipt = useMutation({
+        mutationFn: transactionsApi.getReceiptLink,
+        onSuccess: setViewingReceipt,
+    });
 
     const uploadReceipt = async (file: File) => {
         setUploadingReceipt(true);
         try {
-            const supabase = createClient();
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Math.random().toString(36).substring(2)}_${Date.now()}.${fileExt}`;
-            const filePath = `${fileName}`;
-
-            const { error: uploadError } = await supabase.storage
-                .from('receipts')
-                .upload(filePath, file, {
-                    cacheControl: '3600',
-                    upsert: true
-                });
-
-            if (uploadError) {
-                console.error('Upload error details:', uploadError);
-                throw uploadError;
-            }
-
-            const { data } = supabase.storage.from('receipts').getPublicUrl(filePath);
-            return data.publicUrl;
+            return await uploadReceiptFile(file);
         } catch (error) {
             console.error('Error uploading receipt:', error);
-            alert('Error al subir el comprobante.');
+            alert(error instanceof Error ? error.message : 'Error al subir el comprobante.');
             return null;
         } finally {
             setUploadingReceipt(false);
@@ -576,12 +564,18 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                                                                         <div className="space-y-1">
                                                                             <Typography variant="small" className="opacity-30 font-black uppercase tracking-widest text-[10px]">Comprobante</Typography>
                                                                             <button
-                                                                                onClick={() => setViewingReceipt(t.receipt_url!)}
+                                                                                onClick={() => openReceipt.mutate(t.id)}
+                                                                                disabled={openReceipt.isPending}
                                                                                 className="flex items-center space-x-2 text-blue-600 hover:text-blue-700 font-bold text-xs group"
                                                                             >
-                                                                                <ImageIcon size={14} className="group-hover:scale-110 transition-transform" />
+                                                                                {openReceipt.isPending && openReceipt.variables === t.id
+                                                                                    ? <Loader2 size={14} className="animate-spin" />
+                                                                                    : <ImageIcon size={14} className="group-hover:scale-110 transition-transform" />}
                                                                                 <span>Ver Soporte</span>
                                                                             </button>
+                                                                            {openReceipt.isError && openReceipt.variables === t.id && (
+                                                                                <p role="alert" className="text-xs text-rose-600">No se pudo abrir el comprobante.</p>
+                                                                            )}
                                                                         </div>
                                                                     )}
                                                                 </div>
@@ -728,7 +722,7 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                             </div>
 
                             <div className="w-full h-full flex items-center justify-center animate-in zoom-in fade-in duration-500">
-                                {viewingReceipt.toLowerCase().endsWith('.pdf') ? (
+                                {new URL(viewingReceipt).pathname.toLowerCase().endsWith('.pdf') ? (
                                     <iframe src={viewingReceipt} className="w-full h-full rounded-3xl" border-0 />
                                 ) : (
                                     // eslint-disable-next-line @next/next/no-img-element

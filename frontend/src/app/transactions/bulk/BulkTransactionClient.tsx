@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/molecules/Card';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import OcrItemsEditor, { type OcrItem } from '@/components/ui/molecules/OcrItemsEditor';
+import { ReceiptScanTile, type ScanState } from '@/components/ui/molecules/ReceiptScan';
 import { useCategories } from '@/hooks/useCategories';
 import { useAccounts } from '@/hooks/useAccounts';
 import { createBulkTransactions } from '../actions';
@@ -14,6 +15,7 @@ import {
     CheckCircle2,
     AlertCircle,
     Loader2,
+    RotateCcw,
     Save,
     ArrowLeft,
     ChevronDown
@@ -24,7 +26,7 @@ import { formatCurrency } from '@/utils/format';
 import { normalizeQuantity, roundMoney } from '@/utils/numbers';
 import { useOcrExtractBulk } from '@/hooks/useOcr';
 import type { OcrExtractionResult, OcrInstallments } from '@/lib/api/ocr.api';
-import { createClient } from '@/utils/supabase/client';
+import { MAX_RECEIPT_BYTES, shrinkReceiptImage, uploadReceiptFile } from '@/utils/receipts';
 
 interface Category {
     id: string;
@@ -58,12 +60,18 @@ interface OCRResult {
     is_duplicate: boolean;
 }
 
+interface ReceiptScanEntry {
+    file: File;
+    /** Vista previa local; null para los PDF. */
+    url: string | null;
+    state: ScanState;
+}
+
 interface Props {
     categories: Category[];
     accounts: Account[];
 }
 
-const MAX_RECEIPT_BYTES = 9 * 1024 * 1024;
 const receiptTypes: Record<string, string> = {
     jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
     webp: 'image/webp', pdf: 'application/pdf',
@@ -72,7 +80,10 @@ const receiptTypes: Record<string, string> = {
 async function expandReceipts(files: File[]) {
     const receipts: File[] = [];
     let totalBytes = 0;
-    for (const file of files) {
+    if (files.length > 20) throw new Error('Selecciona entre 1 y 20 recibos compatibles por lote.');
+    for (const original of files) {
+        // Una por una: abrir varias fotos grandes a la vez agota la memoria del celular.
+        const file = await shrinkReceiptImage(original);
         if (!file.name.toLowerCase().endsWith('.zip')) {
             if (file.size > MAX_RECEIPT_BYTES) throw new Error('Cada recibo puede pesar hasta 9 MB.');
             totalBytes += file.size;
@@ -95,7 +106,7 @@ async function expandReceipts(files: File[]) {
         });
         for (const [name, data] of Object.entries(contents)) {
             const type = receiptTypes[name.split('.').pop()?.toLowerCase() ?? ''];
-            receipts.push(new File([new Uint8Array(data)], name.split('/').pop() ?? 'recibo', { type }));
+            receipts.push(await shrinkReceiptImage(new File([new Uint8Array(data)], name.split('/').pop() ?? 'recibo', { type })));
         }
     }
     if (!receipts.length || receipts.length > 20) throw new Error('Selecciona entre 1 y 20 recibos compatibles por lote.');
@@ -107,6 +118,9 @@ export default function BulkTransactionClient({ categories: initialCategories, a
     const [isProcessing, setIsProcessing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [scans, setScans] = useState<ReceiptScanEntry[]>([]);
+    const [uploadError, setUploadError] = useState('');
+    const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // React Query para todo el fetching (categorías y cuentas).
@@ -117,14 +131,28 @@ export default function BulkTransactionClient({ categories: initialCategories, a
     const categories: Category[] = fetchedCategories.length > 0 ? fetchedCategories : initialCategories;
     const accounts: Account[] = fetchedAccounts?.length > 0 ? fetchedAccounts : initialAccounts;
 
-    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const files = e.target.files;
-        if (!files || files.length === 0) return;
+    const setScanState = (from: number, to: number, stateAt: (index: number) => ScanState) => {
+        setScans(prev => prev.map((scan, index) => index >= from && index < to ? { ...scan, state: stateAt(index - from) } : scan));
+    };
+
+    /**
+     * Lee los archivos en grupos pequeños. Cada grupo se añade al terminar:
+     * si uno falla, los demás se conservan y los fallidos se pueden reintentar.
+     */
+    const processFiles = async (files: File[]) => {
+        if (files.length === 0 || isProcessing || isSaving) return;
 
         setIsProcessing(true);
+        setUploadError('');
         try {
-            const receipts = await expandReceipts(Array.from(files));
-            const data: OcrExtractionResult[] = [];
+            const receipts = await expandReceipts(files);
+            scans.forEach(scan => { if (scan.url) URL.revokeObjectURL(scan.url); });
+            setScans(receipts.map(file => ({
+                file,
+                url: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+                state: 'queued',
+            })));
+
             for (let offset = 0; offset < receipts.length;) {
                 const batch: File[] = [];
                 let bytes = 0;
@@ -134,20 +162,31 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                     batch.push(file);
                     bytes += file.size;
                 }
-                const extracted = await extractBulk.mutateAsync(batch);
-                for (const row of extracted) {
-                    const index = row.source_file_index;
-                    if (index == null || index < 0 || index >= batch.length) {
-                        throw new Error('No se pudo asociar el resultado con su archivo original.');
-                    }
-                    data.push({ ...row, source_file_index: offset + index });
+                const end = offset + batch.length;
+                setScanState(offset, end, () => 'reading');
+                try {
+                    const rows = mapResults(await extractBulk.mutateAsync(batch), batch, offset);
+                    const readFiles = new Set(rows.map(row => row.receiptFile));
+                    setResults(prev => [...prev, ...rows]);
+                    setScanState(offset, end, index => readFiles.has(batch[index]) ? 'done' : 'error');
+                } catch (error) {
+                    console.error('Error in bulk processing:', error);
+                    setScanState(offset, end, () => 'error');
                 }
-                offset += batch.length;
+                offset = end;
             }
-            
-            // Map results and try to match categories
-            const mappedResults: OCRResult[] = data.map((res, index) => {
-                const receiptFile = res.source_file_index == null ? undefined : receipts[res.source_file_index];
+        } catch (error) {
+            setUploadError(error instanceof Error ? error.message : 'Error al procesar los archivos.');
+        } finally {
+            setIsProcessing(false);
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
+    // Convierte la respuesta del OCR en filas editables e intenta asociar la categoría.
+    const mapResults = (data: OcrExtractionResult[], batch: File[], offset: number): OCRResult[] =>
+            data.map((res, index) => {
+                const receiptFile = res.source_file_index == null ? undefined : batch[res.source_file_index];
                 if (!receiptFile) throw new Error('No se pudo asociar el resultado con su archivo original.');
                 const nature = res.nature || 'Gasto';
                 const type = nature === 'Ingreso' ? 'income' : 'expense';
@@ -166,9 +205,12 @@ export default function BulkTransactionClient({ categories: initialCategories, a
 
                 return {
                     receiptFile,
-                    id_temp: `temp_${Date.now()}_${index}`,
+                    id_temp: `temp_${Date.now()}_${offset + index}`,
                     amount: res.amount,
-                    date: res.date ? res.date.slice(0, 16) : new Date().toISOString().slice(0, 16),
+                    // Sin fecha en el recibo se usa la hora local: en UTC, de noche ya sería mañana.
+                    date: res.date
+                        ? res.date.slice(0, 16)
+                        : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
                     description: res.description,
                     category: res.category,
                     nature: nature,
@@ -194,19 +236,6 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                         : [],
                 };
             });
-
-            setResults(prev => [...prev, ...mappedResults]);
-            if (mappedResults.length < receipts.length) {
-                alert(`Se leyeron ${mappedResults.length} de ${receipts.length} recibos. Los demás no se guardaron.`);
-            }
-        } catch (error) {
-            console.error('Error in bulk processing:', error);
-            alert(error instanceof Error ? error.message : 'Error al procesar los archivos.');
-        } finally {
-            setIsProcessing(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
-        }
-    };
 
     const updateResult = (id: string, field: keyof OCRResult, value: any) => {
         setResults(prev => prev.map(r => r.id_temp === id ? { ...r, [field]: value } : r));
@@ -261,20 +290,23 @@ export default function BulkTransactionClient({ categories: initialCategories, a
             alert('Todas las transacciones deben tener una cuenta seleccionada.');
             return;
         }
+        const missingAmount = results.find(r => !r.amount);
+        if (missingAmount) {
+            alert(`Falta el monto de «${missingAmount.description || missingAmount.receiptFile.name}».`);
+            return;
+        }
 
         setIsSaving(true);
         try {
-            const storage = createClient().storage.from('receipts');
             const ready = [];
             for (const row of results) {
                 if (row.receiptUrl) {
                     ready.push(row);
                     continue;
                 }
-                const extension = row.receiptFile.name.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? '';
-                const { data, error } = await storage.upload(crypto.randomUUID() + extension, row.receiptFile);
-                if (error) throw new Error('No se pudo guardar el soporte de «' + (row.description || row.receiptFile.name) + '».');
-                const receiptUrl = storage.getPublicUrl(data.path).data.publicUrl;
+                const receiptUrl = await uploadReceiptFile(row.receiptFile).catch(() => {
+                    throw new Error('No se pudo guardar el soporte de «' + (row.description || row.receiptFile.name) + '».');
+                });
                 ready.push({ ...row, receiptUrl });
                 setResults(previous => previous.map(result => result.id_temp === row.id_temp ? { ...result, receiptUrl } : result));
             }
@@ -305,6 +337,9 @@ export default function BulkTransactionClient({ categories: initialCategories, a
             await createBulkTransactions(payload as any);
             setShowSuccess(true);
             setResults([]);
+            // Los que no se leyeron siguen disponibles para reintentarlos con «Cargar más».
+            scans.forEach(scan => { if (scan.url && scan.state !== 'error') URL.revokeObjectURL(scan.url); });
+            setScans(prev => prev.filter(scan => scan.state === 'error'));
         } catch (error) {
             console.error('Error saving bulk transactions:', error);
             alert(error instanceof Error ? error.message : 'Error al guardar las transacciones.');
@@ -312,6 +347,9 @@ export default function BulkTransactionClient({ categories: initialCategories, a
             setIsSaving(false);
         }
     };
+
+    const failedFiles = scans.filter(scan => scan.state === 'error').map(scan => scan.file);
+    const finishedScans = scans.filter(scan => scan.state === 'done' || scan.state === 'error').length;
 
     if (showSuccess) {
         return (
@@ -354,25 +392,78 @@ export default function BulkTransactionClient({ categories: initialCategories, a
             </div>
 
             {/* Dropzone */}
-            <Card variant="elevated" className="border-dashed border-2 border-blue-500/20 bg-blue-50/5 dark:bg-blue-900/5 p-6 md:p-10">
+            <Card
+                variant="flat"
+                className={`border-dashed border-2 p-6 md:p-10 ${isDragging ? 'border-primary bg-primary/10' : 'border-blue-500/30'}`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsDragging(false); }}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    processFiles(Array.from(e.dataTransfer.files));
+                }}
+            >
                 <div className="flex flex-col items-center text-center">
-                    <div className="h-16 w-16 md:h-20 md:w-20 rounded-2xl md:rounded-3xl bg-blue-500/10 flex items-center justify-center text-blue-600 mb-4 md:mb-6">
-                        {isProcessing ? <Loader2 className="animate-spin" size={32} /> : <Upload size={32} />}
-                    </div>
-                    <Typography variant="h3" className="text-xl md:text-2xl font-bold mb-2">
-                        {isProcessing ? 'Procesando con IA...' : 'Arrastra tus facturas'}
-                    </Typography>
-                    <Typography variant="body" className="text-xs md:text-sm text-foreground/40 mb-6 md:mb-8 max-w-sm">
-                        JPG, PNG, PDF y ZIP. Extraemos monto, fecha y tipo automáticamente.
-                    </Typography>
-                    
-                    <input 
-                        type="file" 
-                        multiple 
-                        accept="image/*,application/pdf,application/zip" 
-                        className="hidden" 
+                    {scans.length > 0 ? (
+                        <div className="mb-6 w-full">
+                            <Typography variant="h3" role="status" className="mb-4">
+                                {isProcessing
+                                    ? `Leyendo tus facturas: ${finishedScans} de ${scans.length}`
+                                    : failedFiles.length > 0
+                                        ? `No se pudieron leer ${failedFiles.length} de ${scans.length}`
+                                        : 'Lectura terminada. Revisa los datos abajo.'}
+                            </Typography>
+                            <div
+                                role="progressbar"
+                                aria-label="Facturas procesadas"
+                                aria-valuemin={0}
+                                aria-valuemax={scans.length}
+                                aria-valuenow={finishedScans}
+                                className="mb-5 h-1.5 overflow-hidden rounded-full bg-muted"
+                            >
+                                <div
+                                    className="h-full rounded-full bg-primary transition-all duration-500"
+                                    style={{ width: `${(finishedScans / scans.length) * 100}%` }}
+                                />
+                            </div>
+                            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                                {scans.map((scan, index) => (
+                                    <ReceiptScanTile key={index} src={scan.url} fileName={scan.file.name} state={scan.state} />
+                                ))}
+                            </ul>
+                            {!isProcessing && failedFiles.length > 0 && (
+                                <Button variant="secondary" className="mt-5" disabled={isSaving} onClick={() => processFiles(failedFiles)}>
+                                    <RotateCcw size={16} className="mr-2" />
+                                    Leer de nuevo las fallidas
+                                </Button>
+                            )}
+                        </div>
+                    ) : (
+                        <>
+                            <div className="h-16 w-16 md:h-20 md:w-20 rounded-2xl md:rounded-3xl bg-blue-500/10 flex items-center justify-center text-blue-600 mb-4 md:mb-6">
+                                {isProcessing ? <Loader2 className="animate-spin" size={32} /> : <Upload size={32} />}
+                            </div>
+                            <Typography variant="h3" className="text-xl md:text-2xl font-bold mb-2">
+                                {isProcessing ? 'Preparando archivos…' : 'Arrastra tus facturas'}
+                            </Typography>
+                            <Typography variant="body" className="text-xs md:text-sm text-muted-foreground mb-6 md:mb-8 max-w-sm">
+                                JPG, PNG, PDF y ZIP, hasta 20 por lote. Extraemos monto, fecha y tipo automáticamente.
+                            </Typography>
+                        </>
+                    )}
+                    {uploadError && (
+                        <p role="alert" className="mb-4 flex items-center gap-2 text-sm font-bold text-rose-600">
+                            <AlertCircle size={16} className="shrink-0" /> {uploadError}
+                        </p>
+                    )}
+
+                    <input
+                        type="file"
+                        multiple
+                        accept="image/*,application/pdf,application/zip,.zip"
+                        className="hidden"
                         ref={fileInputRef}
-                        onChange={handleFileUpload}
+                        onChange={(e) => processFiles(Array.from(e.target.files ?? []))}
                         disabled={isProcessing}
                     />
                     
@@ -404,7 +495,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                             variant="primary" 
                             onClick={handleSaveAll}
                             disabled={isSaving || isProcessing}
-                            className="w-full md:w-auto bg-green-600 hover:bg-green-700 shadow-lg shadow-green-500/10"
+                            className="w-full md:w-auto"
                         >
                             {isSaving ? <Loader2 className="animate-spin mr-2" size={18} /> : <Save size={18} className="mr-2" />}
                             Guardar {results.length === 1 ? 'Factura' : 'Todas'}
@@ -414,7 +505,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                     <div className="grid grid-cols-1 gap-4">
                         {results.map((res) => (
                             <Card key={res.id_temp} className="p-0 overflow-hidden border-foreground/5 hover:border-blue-500/30 transition-all group">
-                                <div className="p-4 md:p-5 grid grid-cols-2 md:grid-cols-12 gap-4 md:gap-6 items-start md:items-end">
+                                <div className="p-4 md:p-5 grid grid-cols-2 md:grid-cols-13 gap-4 md:gap-5 items-start md:items-end">
                                     <div className="col-span-2 md:col-span-2">
                                         <Typography variant="small" className="font-bold uppercase tracking-widest text-[10px] text-foreground/30 mb-1 block">Descripción</Typography>
                                         <input 
@@ -436,7 +527,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                             />
                                         </div>
                                     </div>
-                                    <div className="col-span-1 md:col-span-1">
+                                    <div className="col-span-1 md:col-span-2">
                                         <Typography variant="small" className="font-bold uppercase tracking-widest text-[10px] text-foreground/30 mb-1 block">Tipo</Typography>
                                         <div className="relative">
                                             <select
@@ -461,7 +552,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                             type="date" 
                                             value={res.date ? res.date.split('T')[0] : ''} 
                                             onChange={(e) => updateResult(res.id_temp, 'date', e.target.value)}
-                                            className="w-full bg-zinc-100 dark:bg-zinc-900/50 border-2 border-zinc-200 dark:border-white/10 rounded-xl px-3 py-2 text-sm text-foreground/60 dark:text-foreground/80 focus:ring-2 focus:ring-blue-500"
+                                            className="w-full bg-zinc-100 dark:bg-zinc-900/50 border-2 border-zinc-200 dark:border-white/10 rounded-xl px-2 py-2.5 text-xs text-foreground/60 dark:text-foreground/80 focus:ring-2 focus:ring-blue-500"
                                         />
                                     </div>
                                     <div className="col-span-1 md:col-span-2">
@@ -507,6 +598,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                         <Button 
                                             variant="ghost" 
                                             size="sm" 
+                                            aria-label="Quitar factura"
                                             onClick={() => removeResult(res.id_temp)}
                                             className="text-rose-500 hover:bg-rose-500/10 p-2"
                                         >

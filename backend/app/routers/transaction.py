@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from typing import List, Optional
 from datetime import datetime
+from html import escape
 from uuid import UUID
 from pydantic import BaseModel, Field
 from app.models.transaction import TransactionItemCreate
@@ -13,6 +15,7 @@ from app.models.transaction_item import (
     TransactionItemCategoryResponse,
 )
 from app.repositories.transactions_repository import TransactionsRepository
+from app.services.receipt_links import EXPORT_SECONDS, sign_receipt, sign_receipts
 from app.services.transactions_service import TransactionsService
 
 # PDF Imports
@@ -27,6 +30,20 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 def get_transactions_service():
     repo = TransactionsRepository()
     return TransactionsService(repo)
+
+
+@router.get("/{transaction_id}/receipt")
+async def get_receipt_link(
+    transaction_id: UUID,
+    user=Depends(get_current_user),
+    service: TransactionsService = Depends(get_transactions_service),
+):
+    """Enlace temporal para abrir el comprobante de un movimiento visible."""
+    reference = await service.get_receipt_reference(str(user.id), str(transaction_id))
+    url = await run_in_threadpool(sign_receipt, reference) if reference else None
+    if not url:
+        raise HTTPException(status_code=404, detail="No se encontró el comprobante.")
+    return {"url": url}
 
 
 class ReceiptRecoveryRequest(BaseModel):
@@ -165,10 +182,15 @@ async def export_transactions(
     link_style = styles["BodyText"]
     link_style.alignment = 1 # Center
 
+    receipt_links = await run_in_threadpool(
+        sign_receipts, [tx.get("receipt_url") for tx in transactions], EXPORT_SECONDS
+    )
+
     for tx in transactions:
         receipt_cell = "-"
-        if tx.get("receipt_url"):
-            receipt_cell = Paragraph(f'<a href="{tx.get("receipt_url")}" color="blue">Ver</a>', link_style)
+        receipt_link = receipt_links.get(tx.get("receipt_url"))
+        if receipt_link:
+            receipt_cell = Paragraph(f'<a href="{escape(receipt_link)}" color="blue">Ver</a>', link_style)
 
         data.append([
             tx.get("date")[:10],

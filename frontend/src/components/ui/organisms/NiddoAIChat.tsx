@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { ChatSource } from '@/lib/api/chat.api';
 import { useChatHistory, useSendChatMessage } from '@/hooks/useChat';
 import { X, Bot, User, Loader2, Sparkles, Send, Check, Trash2 } from 'lucide-react';
@@ -35,6 +36,9 @@ const GREETING: Message = {
 };
 
 export const NiddoAIChat = () => {
+    const pathname = usePathname();
+    // En los formularios de registro se reduce al icono para no tapar «Guardar».
+    const isCompact = pathname.startsWith('/transactions/');
     const [isOpen, setIsOpen] = useState(false);
     // Mensajes de la sesión en curso. El historial guardado en el servidor se
     // combina con ellos al renderizar, sin copiarlo a un estado aparte.
@@ -207,12 +211,17 @@ export const NiddoAIChat = () => {
             <div className="fixed bottom-24 md:bottom-6 right-4 md:right-6 z-50">
                 <button
                     onClick={() => setIsOpen(true)}
-                    className="flex items-center gap-2.5 bg-primary text-primary-foreground px-5 py-4 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all duration-300 font-bold text-sm cursor-pointer group"
+                    className={`flex items-center gap-2.5 bg-primary text-primary-foreground rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all duration-300 font-bold text-sm cursor-pointer group ${isCompact ? 'p-3' : 'px-5 py-4'}`}
                     title="Abrir Asistente NiddoAI"
+                    aria-label="Abrir Asistente NiddoAI"
                 >
-                    <Sparkles size={22} className="animate-pulse group-hover:rotate-12 transition-transform" />
-                    <span className="hidden sm:inline">NiddoAI Asistente</span>
-                    <span className="sm:hidden">IA</span>
+                    <Sparkles size={isCompact ? 20 : 22} className="animate-pulse group-hover:rotate-12 transition-transform" />
+                    {!isCompact && (
+                        <>
+                            <span className="hidden sm:inline">NiddoAI Asistente</span>
+                            <span className="sm:hidden">IA</span>
+                        </>
+                    )}
                 </button>
             </div>
 

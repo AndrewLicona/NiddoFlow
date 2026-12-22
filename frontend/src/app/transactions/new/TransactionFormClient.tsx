@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { createClient } from '@/utils/supabase/client';
+import React, { useRef, useState } from 'react';
+import { MAX_RECEIPT_BYTES, shrinkReceiptImage, uploadReceiptFile } from '@/utils/receipts';
 import { createTransaction } from '../actions';
 import { SubmitButton } from '@/components/ui/molecules/SubmitButton';
 import { Card } from '@/components/ui/molecules/Card';
@@ -10,11 +10,12 @@ import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
 import { ChoiceSheet } from '@/components/ui/molecules/ChoiceSheet';
 import OcrItemsEditor, { type OcrItem } from '@/components/ui/molecules/OcrItemsEditor';
+import { ReceiptScan } from '@/components/ui/molecules/ReceiptScan';
 import { useCategories } from '@/hooks/useCategories';
 import { useOcrExtract } from '@/hooks/useOcr';
 import { formatCurrency } from '@/utils/format';
 import { normalizeQuantity, roundMoney } from '@/utils/numbers';
-import { Save, X, Plus, Paperclip, Loader2, Trash2, Store, AlertTriangle } from 'lucide-react';
+import { Save, X, Plus, Paperclip, Loader2, Trash2, Store, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 
 interface Category {
@@ -48,9 +49,16 @@ const CONFIDENCE_LABELS: Record<string, string> = {
     total: 'Total',
 };
 
+type ScanStatus = 'idle' | 'reading' | 'done' | 'partial' | 'error';
+
 export default function TransactionFormClient({ categories, accounts }: Props) {
     const [uploading, setUploading] = useState(false);
-    const [isScanning, setIsScanning] = useState(false);
+    const [uploadFailed, setUploadFailed] = useState(false);
+    const [scanStatus, setScanStatus] = useState<ScanStatus>('idle');
+    const [fileError, setFileError] = useState('');
+    const isScanning = scanStatus === 'reading';
+    // Identifica el comprobante vigente: si se quita o cambia, se ignoran las respuestas anteriores.
+    const receiptId = useRef(0);
     const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
     const [filePreview, setFilePreview] = useState<string | null>(null);
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -66,7 +74,6 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
     const [source, setSource] = useState<'manual' | 'ocr'>('manual');
     const [ocrConfidence, setOcrConfidence] = useState<Record<string, number>>({});
     const [isDuplicate, setIsDuplicate] = useState(false);
-    const [duplicateOf, setDuplicateOf] = useState<string | null>(null);
     const [installments, setInstallments] = useState<OcrInstallments | null>(null);
     const [imageHash, setImageHash] = useState<string | null>(null);
 
@@ -103,21 +110,38 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
         if (!e.target.files || e.target.files.length === 0) {
             return;
         }
-        const file = e.target.files[0];
+        const original = e.target.files[0];
+        setFileError('');
+        receiptId.current += 1;
+        const currentId = receiptId.current;
         setReceiptUrl(null);
+        setReceiptFile(original);
+        const preview = URL.createObjectURL(original);
+        setFilePreview(preview);
+        setScanStatus('reading');
+
+        const file = await shrinkReceiptImage(original);
+        if (currentId !== receiptId.current) return;
+        if (file.size > MAX_RECEIPT_BYTES) {
+            URL.revokeObjectURL(preview);
+            clearReceipt();
+            setFileError('El archivo pesa más de 9 MB. Elige uno más liviano.');
+            return;
+        }
         setReceiptFile(file);
-        setFilePreview(URL.createObjectURL(file));
 
         // Auto upload on select
         uploadReceipt(file);
-        // Autocompleta los datos con OpenAI
+        // Autocompleta los datos con la lectura de la IA
         scanReceipt(file);
     };
 
     const scanReceipt = async (file: File) => {
-        setIsScanning(true);
+        const currentId = receiptId.current;
+        setScanStatus('reading');
         try {
             const data = await extractReceipt.mutateAsync(file);
+            if (currentId !== receiptId.current) return;
 
             // Procedencia de los datos: a partir de aquí la factura viene del OCR.
             setSource('ocr');
@@ -149,7 +173,6 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                 setInstallments(data.installments);
             }
             if (data.duplicate) setIsDuplicate(true);
-            if (data.duplicate_of) setDuplicateOf(data.duplicate_of);
             if (data.image_hash) setImageHash(data.image_hash);
 
             // Productos detectados: se muestran y se pueden corregir antes de guardar.
@@ -187,10 +210,10 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                     setCategoryId(matchedCat.id);
                 }
             }
+            setScanStatus(data.amount ? 'done' : 'partial');
         } catch (error) {
             console.error('Error scanning receipt:', error);
-        } finally {
-            setIsScanning(false);
+            if (currentId === receiptId.current) setScanStatus('error');
         }
     };
 
@@ -216,38 +239,26 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
     };
 
     const uploadReceipt = async (file: File) => {
+        const currentId = receiptId.current;
         setUploading(true);
+        setUploadFailed(false);
         try {
-            const supabase = createClient();
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Math.random().toString(36).substring(2)}_${Date.now()}.${fileExt}`;
-            const filePath = `${fileName}`;
-
-            const { error: uploadError } = await supabase.storage
-                .from('receipts')
-                .upload(filePath, file, {
-                    cacheControl: '3600',
-                    upsert: true
-                });
-
-            if (uploadError) {
-                console.error('Upload error details:', uploadError);
-                throw uploadError;
-            }
-
-            const { data } = supabase.storage.from('receipts').getPublicUrl(filePath);
-            setReceiptUrl(data.publicUrl);
+            const reference = await uploadReceiptFile(file);
+            if (currentId === receiptId.current) setReceiptUrl(reference);
         } catch (error) {
             console.error('Error uploading receipt:', error);
-            alert('Error al subir el comprobante. Inténtalo de nuevo.');
-            setReceiptFile(null);
-            setFilePreview(null);
+            if (currentId === receiptId.current) setUploadFailed(true);
         } finally {
-            setUploading(false);
+            if (currentId === receiptId.current) setUploading(false);
         }
     };
 
     const clearReceipt = () => {
+        receiptId.current += 1;
+        if (filePreview) URL.revokeObjectURL(filePreview);
+        setScanStatus('idle');
+        setUploading(false);
+        setUploadFailed(false);
         setReceiptFile(null);
         setFilePreview(null);
         setReceiptUrl(null);
@@ -256,7 +267,6 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
         setSource('manual');
         setOcrConfidence({});
         setIsDuplicate(false);
-        setDuplicateOf(null);
         setInstallments(null);
         setImageHash(null);
     };
@@ -299,16 +309,30 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                 />
                                 <div className="space-y-2 text-center">
                                     <div className="mx-auto h-12 w-12 text-foreground/20 group-hover:text-blue-500 transition-colors flex items-center justify-center rounded-full bg-foreground/5 group-hover:bg-blue-500/10">
-                                        {uploading || isScanning ? <Loader2 className="animate-spin" size={24} /> : <Paperclip size={24} />}
+                                        <Paperclip size={24} />
                                     </div>
                                     <div className="flex text-sm text-foreground/60 justify-center flex-wrap gap-1">
                                         <span className="relative cursor-pointer rounded-md font-bold text-blue-600 hover:text-blue-500">
-                                            {isScanning ? 'Escaneando con IA...' : (uploading ? 'Subiendo...' : 'Toma foto o elige archivo')}
+                                            Toma foto o elige archivo
                                         </span>
                                     </div>
-                                    <p className="text-xs text-foreground/40 mt-1">
-                                        Fotos de tickets o facturas PDF hasta 5MB.<br/>¡La IA llenará todo por ti!
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                        Fotos de tickets o facturas PDF de hasta 9 MB.<br/>La IA completa los datos y tú los revisas.
                                     </p>
+                                    {fileError && <p role="alert" className="text-xs font-bold text-rose-600">{fileError}</p>}
+                                </div>
+                            </div>
+                        ) : isScanning ? (
+                            <div className="space-y-2">
+                                <ReceiptScan
+                                    src={receiptFile?.type.startsWith('image/') ? filePreview : null}
+                                    fileName={receiptFile?.name}
+                                />
+                                <div className="flex justify-end">
+                                    <Button type="button" variant="ghost" size="sm" onClick={clearReceipt}>
+                                        <X size={14} className="mr-1" />
+                                        Quitar y llenar a mano
+                                    </Button>
                                 </div>
                             </div>
                         ) : (
@@ -326,15 +350,47 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                         <Typography variant="body" className="font-bold text-foreground text-sm truncate">
                                             {receiptFile?.name}
                                         </Typography>
-                                        <Typography variant="small" className="text-blue-600 font-bold text-[10px] uppercase flex items-center mt-1">
-                                            {isScanning ? (
-                                                <><Loader2 size={10} className="mr-1 animate-spin" /> Analizando recibo con IA...</>
-                                            ) : uploading ? (
-                                                <><Loader2 size={10} className="mr-1 animate-spin" /> Subiendo respaldo...</>
-                                            ) : (
-                                                <span className="text-green-600">Comprobante guardado</span>
+                                        <div role="status" className="mt-1 space-y-1 text-xs">
+                                            {scanStatus === 'done' && (
+                                                <p className="flex items-center gap-1.5 text-emerald-600">
+                                                    <CheckCircle2 size={14} className="shrink-0" /> Datos completados. Revísalos antes de guardar.
+                                                </p>
                                             )}
-                                        </Typography>
+                                            {scanStatus === 'partial' && (
+                                                <p className="flex items-center gap-1.5 text-amber-600">
+                                                    <AlertTriangle size={14} className="shrink-0" /> No se encontró el monto. Escríbelo abajo.
+                                                </p>
+                                            )}
+                                            {scanStatus === 'error' && (
+                                                <p className="flex items-center gap-1.5 text-rose-600">
+                                                    <AlertTriangle size={14} className="shrink-0" /> No se pudo leer el comprobante. Reintenta o llena los datos a mano.
+                                                </p>
+                                            )}
+                                            {uploading && (
+                                                <p className="flex items-center gap-1.5 text-muted-foreground">
+                                                    <Loader2 size={14} className="shrink-0 animate-spin" /> Guardando una copia…
+                                                </p>
+                                            )}
+                                            {uploadFailed && (
+                                                <p className="flex items-center gap-1.5 text-amber-600">
+                                                    <AlertTriangle size={14} className="shrink-0" /> No se guardó la copia. Si continúas, el movimiento quedará sin comprobante.
+                                                </p>
+                                            )}
+                                        </div>
+                                        {receiptFile && (scanStatus === 'error' || uploadFailed) && (
+                                            <div className="mt-2 flex flex-wrap gap-2">
+                                                {scanStatus === 'error' && (
+                                                    <Button type="button" variant="secondary" size="sm" onClick={() => scanReceipt(receiptFile)}>
+                                                        <RotateCcw size={14} className="mr-1" /> Leer de nuevo
+                                                    </Button>
+                                                )}
+                                                {uploadFailed && (
+                                                    <Button type="button" variant="secondary" size="sm" onClick={() => uploadReceipt(receiptFile)}>
+                                                        <RotateCcw size={14} className="mr-1" /> Guardar la copia
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                                 <Button
@@ -342,6 +398,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                     variant="ghost"
                                     size="sm"
                                     onClick={clearReceipt}
+                                    aria-label="Quitar comprobante"
                                     className="text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 shrink-0"
                                 >
                                     <Trash2 size={18} />
@@ -375,7 +432,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                                 Cuota {installments.current} de {installments.total}
                                             </Typography>
                                             <Typography variant="body" className="font-black text-amber-800 dark:text-amber-200">
-                                                Total de la compra: {formatCurrency(installments.purchase_total_amount ?? 0)}
+                                                Total de la compra: {installments.purchase_total_amount == null ? 'Sin dato' : formatCurrency(installments.purchase_total_amount)}
                                             </Typography>
                                         </div>
                                     )}
@@ -413,9 +470,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                             Posible factura duplicada
                                         </Typography>
                                         <Typography variant="muted" className="text-amber-700/80 dark:text-amber-300/70">
-                                            {duplicateOf
-                                                ? `Coincide con el movimiento ${duplicateOf}. Revisa antes de guardar para no contarla dos veces.`
-                                                : 'Ya existe una factura muy similar registrada. Revisa antes de guardar para no contarla dos veces.'}
+                                            Ya existe un movimiento muy similar. Revisa tu historial antes de guardar para no contarlo dos veces.
                                         </Typography>
                                     </div>
                                 </div>

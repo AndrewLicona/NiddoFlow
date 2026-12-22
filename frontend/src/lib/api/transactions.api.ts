@@ -1,6 +1,11 @@
 import { fetchWithAuth, fetchWithAuthRaw } from "./client";
 
 export const transactionsApi = {
+    /** Enlace temporal (5 minutos) para abrir el comprobante de un movimiento. */
+    getReceiptLink: async (id: string): Promise<string> => {
+        const { url } = await fetchWithAuth(`/transactions/${id}/receipt`);
+        return url;
+    },
     getTransactions: async (params: { scope?: string; start_date?: string; end_date?: string; limit?: number } = {}, headers?: Record<string, string>) => {
         const query = new URLSearchParams();
         if (params.scope) query.append("scope", params.scope);

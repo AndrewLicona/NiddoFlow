@@ -118,6 +118,13 @@ Cada `git push` a `main` dispara build + deploy automático.
 Si necesitas **rebuild sin cambios de código** (por ejemplo, para aplicar una
 variable nueva), en Dockploy: **Deploy → Rebuild**.
 
+### Comprobantes privados (una sola vez)
+
+Cuando esté desplegada la versión que abre los comprobantes con enlaces
+temporales, ejecuta `supabase/migrations/20261222_private_receipts.sql` en el
+**SQL Editor** de Supabase. Hasta entonces el almacén `receipts` sigue siendo
+público; si se ejecuta antes del despliegue, los comprobantes dejan de verse.
+
 ---
 
 ## Troubleshooting
