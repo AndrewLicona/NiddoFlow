@@ -9,6 +9,7 @@ import {
     Tooltip,
     Legend,
 } from 'recharts';
+import { CATEGORY_COLORS as COLORS } from '../lib/chartColors';
 
 interface Transaction {
     id: string;
@@ -35,8 +36,6 @@ interface Props {
     transactions?: Transaction[];
     profiles?: Profile[];
 }
-
-const COLORS = ['#6366F1', '#10B981', '#F59E0B', '#F43F5E', '#8B5CF6', '#06B6D4', '#EC4899'];
 
 const UserExpensesPieChart: React.FC<Props> = ({ data, transactions, profiles }) => {
     const chartData = useMemo<MemberDatum[]>(() => {
@@ -105,7 +104,7 @@ const UserExpensesPieChart: React.FC<Props> = ({ data, transactions, profiles })
                         formatter={(value: number | undefined) => [formatCurrency(value ?? 0), 'Total Gastado']}
                         contentStyle={{
                             borderRadius: '12px',
-                            border: '1px solid rgba(var(--foreground), 0.1)',
+                            border: '1px solid var(--border)',
                             backgroundColor: 'var(--card)',
                             boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                             color: 'var(--foreground)'

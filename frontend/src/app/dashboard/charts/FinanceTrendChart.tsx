@@ -10,6 +10,7 @@ import {
     Tooltip,
     ResponsiveContainer
 } from 'recharts'
+import { EXPENSE_COLOR, INCOME_COLOR } from '../lib/chartColors'
 import { Typography } from '@/components/ui/atoms/Typography'
 import { formatCurrency } from '@/utils/format'
 import { startOfMonth, endOfMonth, subMonths, format, parseISO, isWithinInterval } from 'date-fns'
@@ -148,26 +149,26 @@ export default function FinanceTrendChart({ transactions = [], data: preAggregat
                     <AreaChart data={data} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
                         <defs>
                             <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#10B981" stopOpacity={0.2} />
-                                <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                                <stop offset="5%" stopColor={INCOME_COLOR} stopOpacity={0.2} />
+                                <stop offset="95%" stopColor={INCOME_COLOR} stopOpacity={0} />
                             </linearGradient>
                             <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.2} />
-                                <stop offset="95%" stopColor="#F43F5E" stopOpacity={0} />
+                                <stop offset="5%" stopColor={EXPENSE_COLOR} stopOpacity={0.2} />
+                                <stop offset="95%" stopColor={EXPENSE_COLOR} stopOpacity={0} />
                             </linearGradient>
                         </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" opacity={0.5} />
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.08} />
                         <XAxis
                             dataKey="displayDate"
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fontSize: 10, fill: '#64748B' }}
+                            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                             dy={10}
                         />
                         <YAxis
                             axisLine={false}
                             tickLine={false}
-                            tick={{ fontSize: 10, fill: '#64748B' }}
+                            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                             tickFormatter={(value) => `$${value}`}
                         />
                         <Tooltip
@@ -179,7 +180,7 @@ export default function FinanceTrendChart({ transactions = [], data: preAggregat
                                             <div className="space-y-1">
                                                 {payload.map((p) => (
                                                     <div key={p.dataKey as string} className="flex items-center gap-2">
-                                                        <div className={`w-2 h-2 rounded-full ${p.dataKey === 'income' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                                        <div className={`w-2 h-2 rounded-full `} style={{ backgroundColor: p.dataKey === 'income' ? INCOME_COLOR : EXPENSE_COLOR }} />
                                                         <span className="capitalize text-slate-500">{p.dataKey === 'income' ? 'Ingresos' : 'Gastos'}:</span>
                                                         <span className="font-mono font-bold">{formatCurrency(p.value as number)}</span>
                                                     </div>
@@ -194,7 +195,7 @@ export default function FinanceTrendChart({ transactions = [], data: preAggregat
                         <Area
                             type="monotone"
                             dataKey="income"
-                            stroke="#10B981"
+                            stroke={INCOME_COLOR}
                             strokeWidth={3}
                             fillOpacity={1}
                             fill="url(#colorIncome)"
@@ -202,7 +203,7 @@ export default function FinanceTrendChart({ transactions = [], data: preAggregat
                         <Area
                             type="monotone"
                             dataKey="expense"
-                            stroke="#F43F5E"
+                            stroke={EXPENSE_COLOR}
                             strokeWidth={3}
                             fillOpacity={1}
                             fill="url(#colorExpense)"

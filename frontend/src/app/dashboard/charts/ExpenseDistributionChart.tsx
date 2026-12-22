@@ -1,14 +1,13 @@
 'use client'
 
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts'
+import { CATEGORY_COLORS as COLORS } from '../lib/chartColors'
 
 type ChartData = {
     name: string
     value: number
     color?: string
 }
-
-const COLORS = ['#6366F1', '#10B981', '#F59E0B', '#0b7763ff', '#8B5CF6', '#06B6D4', '#EC4899', '#f68b5c', '#06b6d4', '#2b00ffff', '#f43f5e']
 
 const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('es-CO', {
@@ -38,7 +37,7 @@ export default function ExpenseDistributionChart({ data }: { data: ChartData[] }
                         cy="50%"
                         innerRadius={60}
                         outerRadius={80}
-                        fill="#8884d8"
+                        fill={COLORS[0]}
                         paddingAngle={5}
                         dataKey="value"
                         stroke="none"
@@ -51,7 +50,7 @@ export default function ExpenseDistributionChart({ data }: { data: ChartData[] }
                         formatter={(value: number | undefined) => formatCurrency(value ?? 0)}
                         contentStyle={{
                             borderRadius: '12px',
-                            border: '1px solid rgba(var(--foreground), 0.1)',
+                            border: '1px solid var(--border)',
                             backgroundColor: 'var(--card)',
                             boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                             color: 'var(--foreground)'

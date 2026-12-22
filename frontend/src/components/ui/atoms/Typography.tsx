@@ -23,8 +23,12 @@ export const Typography = ({
         muted: 'text-xs text-foreground/75',
     };
 
+    // Si la pantalla pide un color, se quita el predeterminado: si no, el orden del CSS decide cuál gana.
+    const hasColor = /(?:^|\s)text-(?:white|black|primary|muted-foreground|[a-z]+-\d{2,3})(?:\/|\s|$)/.test(className);
+    const base = hasColor ? variants[variant].replace(/\s?text-foreground(?:\/\d+)?/, '') : variants[variant];
+
     return (
-        <Component className={`${variants[variant]} ${className}`} {...props}>
+        <Component className={`${base} ${className}`} {...props}>
             {children}
         </Component>
     );

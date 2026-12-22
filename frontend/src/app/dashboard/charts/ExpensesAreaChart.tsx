@@ -10,6 +10,7 @@ import {
     CartesianGrid,
     ResponsiveContainer,
 } from 'recharts';
+import { EXPENSE_COLOR } from '../lib/chartColors';
 
 interface Transaction {
     id: string;
@@ -54,8 +55,8 @@ const ExpensesAreaChart: React.FC<Props> = ({ transactions }) => {
                 <AreaChart data={data} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                     <defs>
                         <linearGradient id="colorArea" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.3} />
-                            <stop offset="95%" stopColor="#F43F5E" stopOpacity={0} />
+                            <stop offset="5%" stopColor={EXPENSE_COLOR} stopOpacity={0.3} />
+                            <stop offset="95%" stopColor={EXPENSE_COLOR} stopOpacity={0} />
                         </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.05} />
@@ -72,7 +73,7 @@ const ExpensesAreaChart: React.FC<Props> = ({ transactions }) => {
                         formatter={(value: number | undefined) => [formatCurrency(value ?? 0), 'Gastos']}
                         contentStyle={{
                             borderRadius: '12px',
-                            border: '1px solid rgba(var(--foreground), 0.1)',
+                            border: '1px solid var(--border)',
                             backgroundColor: 'var(--card)',
                             boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                             color: 'var(--foreground)'
@@ -82,7 +83,7 @@ const ExpensesAreaChart: React.FC<Props> = ({ transactions }) => {
                     <Area
                         type="monotone"
                         dataKey="amount"
-                        stroke="#F43F5E"
+                        stroke={EXPENSE_COLOR}
                         strokeWidth={3}
                         fillOpacity={1}
                         fill="url(#colorArea)"

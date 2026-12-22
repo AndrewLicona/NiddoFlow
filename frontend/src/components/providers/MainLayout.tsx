@@ -31,8 +31,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     // Hide navigation if it's an auth page, OR if we're on the root path and still loading or don't have a session
     const hideNav = isAuthPage || (isRoot && (loading || !session));
 
+    // Pantallas diseñadas con colores claros fijos: en modo oscuro se adaptan desde globals.css
+    const isPublicSurface = hideNav || pathname === '/forgot-password' || pathname === '/reset-password' || pathname.startsWith('/invite');
+
     return (
-        <div className={`antialiased min-h-screen transition-all duration-300 ${!hideNav ? 'mb-20 md:mb-0 md:pl-28' : ''}`}>
+        <div className={`antialiased min-h-screen transition-all duration-300 ${isPublicSurface ? 'public-surface' : ''} ${!hideNav ? 'mb-20 md:mb-0 md:pl-28' : ''}`}>
             {!hideNav && <Navigation />}
             {!hideNav && <NiddoAIChat />}
             <div className={`w-full ${!hideNav ? 'max-w-7xl mx-auto' : ''}`}>

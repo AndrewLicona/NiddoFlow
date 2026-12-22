@@ -11,6 +11,7 @@ import {
     CartesianGrid,
     ResponsiveContainer,
 } from 'recharts';
+import { EXPENSE_COLOR, INCOME_COLOR } from '../lib/chartColors';
 
 interface Transaction {
     id: string;
@@ -130,7 +131,7 @@ const IncomeExpenseBarChart: React.FC<Props> = ({ transactions }) => {
                             formatter={(value: number | undefined) => [formatCurrency(value ?? 0), '']}
                             contentStyle={{
                                 borderRadius: '12px',
-                                border: '1px solid rgba(var(--foreground), 0.1)',
+                                border: '1px solid var(--border)',
                                 backgroundColor: 'var(--card)',
                                 boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                                 color: 'var(--foreground)'
@@ -143,8 +144,8 @@ const IncomeExpenseBarChart: React.FC<Props> = ({ transactions }) => {
                             iconType="circle"
                             formatter={(value) => <span className="text-foreground/60 text-[10px] font-bold uppercase tracking-wider">{value}</span>}
                         />
-                        <Bar dataKey="income" name="Ingresos" fill="#10B981" radius={[4, 4, 0, 0]} barSize={12} />
-                        <Bar dataKey="expense" name="Gastos" fill="#F43F5E" radius={[4, 4, 0, 0]} barSize={12} />
+                        <Bar dataKey="income" name="Ingresos" fill={INCOME_COLOR} radius={[4, 4, 0, 0]} barSize={12} />
+                        <Bar dataKey="expense" name="Gastos" fill={EXPENSE_COLOR} radius={[4, 4, 0, 0]} barSize={12} />
                     </BarChart>
                 </ResponsiveContainer>
             </div>

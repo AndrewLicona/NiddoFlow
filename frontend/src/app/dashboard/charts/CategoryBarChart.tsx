@@ -11,6 +11,7 @@ import {
     ResponsiveContainer,
     Cell,
 } from 'recharts';
+import { CATEGORY_COLORS as COLORS } from '../lib/chartColors';
 
 interface Transaction {
     id: string;
@@ -33,8 +34,6 @@ interface Props {
     data?: CategoryBarDatum[];
     transactions?: Transaction[];
 }
-
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1'];
 
 const CategoryBarChart: React.FC<Props> = ({ data, transactions }) => {
     const chartData = useMemo<CategoryBarDatum[]>(() => {
@@ -93,7 +92,7 @@ const CategoryBarChart: React.FC<Props> = ({ data, transactions }) => {
                         cursor={{ fill: 'currentColor', opacity: 0.05 }}
                         contentStyle={{
                             borderRadius: '12px',
-                            border: '1px solid rgba(var(--foreground), 0.1)',
+                            border: '1px solid var(--border)',
                             backgroundColor: 'var(--card)',
                             boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                             color: 'var(--foreground)'

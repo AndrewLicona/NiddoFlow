@@ -242,14 +242,14 @@ export default function DebtClient() {
                         <button
                             type="button"
                             onClick={() => setRecordType('loan')}
-                            className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'loan' ? 'bg-white text-indigo-600 shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
+                            className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'loan' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
                         >
                             💵 Préstamo (Dinero)
                         </button>
                         <button
                             type="button"
                             onClick={() => setRecordType('invoice')}
-                            className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'invoice' ? 'bg-white text-indigo-600 shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
+                            className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'invoice' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
                         >
                             🧾 Cuenta por Pagar (Factura)
                         </button>

@@ -461,7 +461,7 @@ export default function ReportsClient({ transactions }: Props) {
                                 value={minAmount}
                                 onChange={(e) => setMinAmount(e.target.value.replace(/[^\d.]/g, ''))}
                                 placeholder="0"
-                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
                             />
                         </label>
 
@@ -473,7 +473,7 @@ export default function ReportsClient({ transactions }: Props) {
                                 value={maxAmount}
                                 onChange={(e) => setMaxAmount(e.target.value.replace(/[^\d.]/g, ''))}
                                 placeholder="Sin límite"
-                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
                             />
                         </label>
 
@@ -484,7 +484,7 @@ export default function ReportsClient({ transactions }: Props) {
                                 value={searchText}
                                 onChange={(e) => setSearchText(e.target.value)}
                                 placeholder="Descripción o comercio"
-                                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                                className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
                             />
                         </label>
                     </div>

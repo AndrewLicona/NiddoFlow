@@ -11,6 +11,7 @@ import {
     CartesianGrid,
     ResponsiveContainer,
 } from 'recharts';
+import { BALANCE_COLOR } from '../lib/chartColors';
 
 interface Account {
     id: string;
@@ -75,7 +76,7 @@ const BalanceLineChart: React.FC<Props> = ({ transactions }) => {
                         formatter={(value: number | undefined) => [formatCurrency(value ?? 0), 'Balance']}
                         contentStyle={{
                             borderRadius: '12px',
-                            border: '1px solid rgba(var(--foreground), 0.1)',
+                            border: '1px solid var(--border)',
                             backgroundColor: 'var(--card)',
                             boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
                             color: 'var(--foreground)'
@@ -85,10 +86,10 @@ const BalanceLineChart: React.FC<Props> = ({ transactions }) => {
                     <Line
                         type="monotone"
                         dataKey="balance"
-                        stroke="#6366F1"
-                        strokeWidth={3}
+                        stroke={BALANCE_COLOR}
+                        strokeWidth={2}
                         dot={false}
-                        activeDot={{ r: 6, stroke: '#6366F1', strokeWidth: 2, fill: '#fff' }}
+                        activeDot={{ r: 6, stroke: BALANCE_COLOR, strokeWidth: 2, fill: 'var(--card)' }}
                     />
                 </LineChart>
             </ResponsiveContainer>

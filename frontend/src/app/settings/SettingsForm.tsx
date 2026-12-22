@@ -882,8 +882,8 @@ export default function SettingsForm({ family, members }: { family: FamilyData, 
                                         onClick={() => setPalette('default')}
                                         className={`group relative flex flex-col items-center p-6 rounded-3xl border transition-all duration-300 ${palette === 'default' ? 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-500 shadow-xl shadow-indigo-500/10 scale-[1.02]' : 'bg-card/50 border-transparent hover:bg-card hover:border-foreground/10'}`}
                                     >
-                                        <div className="w-12 h-12 rounded-full bg-indigo-600 mb-3 shadow-lg flex items-center justify-center">
-                                            <Palette size={20} className="text-white" />
+                                        <div className="w-12 h-12 rounded-full bg-neutral-800 dark:bg-neutral-200 mb-3 shadow-lg flex items-center justify-center">
+                                            <Palette size={20} className="text-white dark:text-black" />
                                         </div>
                                         <span className={`font-bold ${palette === 'default' ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'}`}>Original</span>
                                     </button>
