@@ -46,8 +46,9 @@ export const transactionsApi = {
      * Exporta las transacciones de un rango a PDF. Devuelve la `Response` cruda
      * porque el cuerpo es binario, no JSON.
      */
-    exportTransactions: async (params: { scope?: string; start_date?: string; end_date?: string } = {}) => {
+    exportTransactions: async (params: { scope?: string; start_date?: string; end_date?: string; format?: "pdf" | "xlsx" } = {}) => {
         const query = new URLSearchParams();
+        if (params.format) query.append("format", params.format);
         if (params.scope) query.append("scope", params.scope);
         if (params.start_date) query.append("start_date", params.start_date);
         if (params.end_date) query.append("end_date", params.end_date);

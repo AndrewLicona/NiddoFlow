@@ -38,7 +38,7 @@ const GREETING: Message = {
 export const NiddoAIChat = () => {
     const pathname = usePathname();
     // En los formularios de registro se reduce al icono para no tapar «Guardar».
-    const isCompact = pathname.startsWith('/transactions/');
+    const isCompact = ['/transactions', '/accounts/new', '/resources', '/import'].some((path) => pathname.startsWith(path));
     const [isOpen, setIsOpen] = useState(false);
     // Mensajes de la sesión en curso. El historial guardado en el servidor se
     // combina con ellos al renderizar, sin copiarlo a un estado aparte.

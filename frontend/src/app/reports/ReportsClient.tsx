@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/molecules/Card';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyInput } from '@/components/ui/molecules/MoneyField';
 import { SelectField } from '@/components/ui/molecules/SelectField';
 import { TrendingUp, AlertCircle, Info, Printer, Calendar, Share2, Filter, RotateCcw } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
@@ -77,8 +78,8 @@ export default function ReportsClient({ transactions }: Props) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
 
-        const min = minAmount.trim() ? Number(minAmount.replace(/\./g, '')) : null;
-        const max = maxAmount.trim() ? Number(maxAmount.replace(/\./g, '')) : null;
+        const min = minAmount ? Number(minAmount) : null;
+        const max = maxAmount ? Number(maxAmount) : null;
         const needle = searchText.trim().toLowerCase();
 
         return transactions.filter(t => {
@@ -455,11 +456,9 @@ export default function ReportsClient({ transactions }: Props) {
 
                         <label className="block">
                             <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Monto mínimo</span>
-                            <input
-                                type="text"
-                                inputMode="numeric"
+                            <MoneyInput
                                 value={minAmount}
-                                onChange={(e) => setMinAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                                onValueChange={setMinAmount}
                                 placeholder="0"
                                 className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
                             />
@@ -467,11 +466,9 @@ export default function ReportsClient({ transactions }: Props) {
 
                         <label className="block">
                             <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Monto máximo</span>
-                            <input
-                                type="text"
-                                inputMode="numeric"
+                            <MoneyInput
                                 value={maxAmount}
-                                onChange={(e) => setMaxAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                                onValueChange={setMaxAmount}
                                 placeholder="Sin límite"
                                 className="mt-1 w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-foreground"
                             />

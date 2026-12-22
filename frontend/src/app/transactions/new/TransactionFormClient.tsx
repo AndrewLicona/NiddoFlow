@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/molecules/Card';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 import { ChoiceSheet } from '@/components/ui/molecules/ChoiceSheet';
 import OcrItemsEditor, { type OcrItem } from '@/components/ui/molecules/OcrItemsEditor';
 import { ReceiptScan } from '@/components/ui/molecules/ReceiptScan';
@@ -80,19 +81,6 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
     const { createCategoryRule } = useCategories();
     const extractReceipt = useOcrExtract();
 
-    // Helper to format number with dots (thousands separators)
-    const formatNumber = (value: string) => {
-        const rawValue = value.replace(/\D/g, '');
-        if (!rawValue) return '';
-        return new Intl.NumberFormat('es-CO').format(parseInt(rawValue));
-    };
-
-    const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const value = e.target.value;
-        const formattedValue = formatNumber(value);
-        setAmount(formattedValue);
-    };
-
     const incomeCategories = categories.filter((c: Category) => c.type === 'income');
     const expenseCategories = categories.filter((c: Category) => c.type === 'expense');
     const [date, setDate] = useState('');
@@ -157,10 +145,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                 if (mappedType) setType(mappedType);
             }
 
-            if (data.amount) {
-                const formatted = formatNumber(Math.floor(data.amount).toString());
-                setAmount(formatted);
-            }
+            if (data.amount) setAmount(String(data.amount));
             if (data.description) setDescription(data.description);
             if (data.date) setDate(data.date.slice(0, 16));
 
@@ -487,15 +472,13 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
 
                     {/* Amount */}
                     <div className="md:col-span-1">
-                        <InputField
+                        <MoneyField
                             label="Monto total"
                             name="amount"
-                            type="text"
-                            placeholder="0"
+                            min={0.01}
                             required
                             value={amount}
-                            onChange={handleAmountChange}
-                            className="text-2xl font-black tracking-tighter"
+                            onValueChange={setAmount}
                         />
                     </div>
 

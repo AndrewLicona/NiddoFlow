@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
+import { formatCurrency } from '@/utils/format';
 import { accountsApi } from '@/lib/api/accounts.api';
 
 interface Props {
@@ -60,7 +62,7 @@ export default function CardPaymentForm({ cardId, debt, fundingAccounts }: Props
                             <option value="">Elige una cuenta</option>
                             {fundingAccounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
                         </InputField>
-                        <InputField label="Monto del abono" aria-label="Monto del abono" name="amount" type="number" min="0.01" max={debt} step="0.01" required />
+                        <MoneyField label="Monto del abono" name="amount" min={0.01} max={debt} hint={`Deuda actual: ${formatCurrency(debt)}`} required />
                         <div className="flex flex-wrap gap-2">
                             <Button size="sm" type="submit">{payment.isPending ? 'Registrando…' : 'Registrar abono'}</Button>
                             <Button size="sm" variant="ghost" type="button" onClick={() => { paymentId.current = null; payment.reset(); setOpen(false); }}>Cancelar</Button>

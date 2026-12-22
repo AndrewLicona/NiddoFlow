@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Card } from '@/components/ui/molecules/Card';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
+import { MoneyInput } from '@/components/ui/molecules/MoneyField';
 import OcrItemsEditor, { type OcrItem } from '@/components/ui/molecules/OcrItemsEditor';
 import { ReceiptScanTile, type ScanState } from '@/components/ui/molecules/ReceiptScan';
 import { useCategories } from '@/hooks/useCategories';
@@ -266,17 +267,6 @@ export default function BulkTransactionClient({ categories: initialCategories, a
         }
     };
 
-    const formatInputValue = (val: number | null) => {
-        if (val === null || isNaN(val)) return '';
-        return new Intl.NumberFormat('es-CO').format(val);
-    };
-
-    const parseInputValue = (val: string) => {
-        const cleanValue = val.replace(/\./g, '');
-        const parsed = parseFloat(cleanValue);
-        return isNaN(parsed) ? 0 : parsed;
-    };
-
     const removeResult = (id: string) => {
         setResults(prev => prev.filter(r => r.id_temp !== id));
     };
@@ -519,10 +509,11 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                         <Typography variant="small" className="font-bold uppercase tracking-widest text-[10px] text-foreground/30 mb-1 block">Monto</Typography>
                                         <div className="relative group">
                                             <span className="absolute left-0 top-1/2 -translate-y-1/2 text-blue-500 font-bold text-lg opacity-50">$</span>
-                                            <input 
-                                                type="text"
-                                                value={formatInputValue(res.amount)} 
-                                                onChange={(e) => updateResult(res.id_temp, 'amount', parseInputValue(e.target.value))}
+                                            <MoneyInput
+                                                aria-label="Monto"
+                                                placeholder="0"
+                                                value={res.amount}
+                                                onValueChange={(value) => updateResult(res.id_temp, 'amount', value === '' ? null : Number(value))}
                                                 className="w-full bg-transparent border-none pl-4 p-0 focus:ring-0 font-black text-xl text-blue-600 dark:text-blue-400"
                                             />
                                         </div>

@@ -62,7 +62,7 @@ export async function createTransaction(formData: FormData) {
 
     const rawData = {
         description: formData.get('description'),
-        amount: Number(formData.get('amount')?.toString().replace(/\./g, '') || 0),
+        amount: Number(formData.get('amount') || 0),
         type: formData.get('type'),
         category_id: formData.get('categoryId') || null,
         account_id: formData.get('accountId'),

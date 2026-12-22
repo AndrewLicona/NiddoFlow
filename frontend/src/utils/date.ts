@@ -7,6 +7,24 @@
  * de presupuestos semanales coincide en ambos extremos.
  */
 
+/**
+ * Fecha local como "YYYY-MM-DD", para los campos de fecha.
+ *
+ * `toISOString()` no sirve: usa UTC, y en Colombia desde las 7 p. m. ya
+ * devuelve el día siguiente.
+ */
+export function localDate(date: Date = new Date()): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** "2026-12-22" → "22 dic 2026", sin desfase de zona horaria. */
+export function formatDay(value: string): string {
+    const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+    if (!year || !month || !day) return value;
+    return new Date(year, month - 1, day).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** Número de semana ISO de una fecha (1-53). */
 export function getWeekNumber(date: Date): number {
     const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

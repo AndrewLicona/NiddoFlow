@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 
 from app.models.recurring_bill import (
     RecurringBillCreate,
+    RecurringBillPayment,
     RecurringBillResponse,
     RecurringBillUpdate,
     RecurringBillsSummary,
@@ -60,6 +61,10 @@ def _safe_day(year: int, month: int, day: int) -> date:
     return date(year, month, min(max(day, 1), last_day))
 
 
+class BillAlreadyPaidError(ValueError):
+    """El cobro que se intenta pagar ya no es el pendiente."""
+
+
 class RecurringBillsService:
 
     def __init__(self, repository: RecurringBillsRepository):
@@ -99,11 +104,10 @@ class RecurringBillsService:
             raise Exception("El usuario no pertenece a ninguna familia.")
 
         family_id = profile_res.data[0]['family_id']
-        payload = data.model_dump()
+        # `mode='json'`: el cliente de Supabase no sabe enviar fechas ni UUID.
+        payload = data.model_dump(mode='json')
         payload['family_id'] = family_id
         payload['created_by'] = user_id
-        if payload.get('category_id'):
-            payload['category_id'] = str(payload['category_id'])
         if not payload.get('next_due_date'):
             payload['next_due_date'] = next_due_date_for(
                 payload.get('cadence', 'monthly'), payload.get('day_of_month')
@@ -124,14 +128,62 @@ class RecurringBillsService:
         if not existing:
             raise Exception("Cuenta por pagar no encontrada")
 
-        data = updates.model_dump(exclude_unset=True)
-        if data.get('category_id'):
-            data['category_id'] = str(data['category_id'])
+        data = updates.model_dump(mode='json', exclude_unset=True)
 
         res = await self.repository.update_bill(bill_id, family_id, data)
         if not res.data:
             raise Exception("No se pudo actualizar la cuenta por pagar")
         return res.data[0]
+
+    async def pay_bill(self, user_id: str, bill_id: str, payment: RecurringBillPayment) -> dict:
+        """Registra el pago como gasto y pasa el compromiso al siguiente cobro."""
+        profile_res = await self.repository.get_user_profile(user_id)
+        family_id = profile_res.data[0].get('family_id') if profile_res.data else None
+        if not family_id:
+            raise ValueError("El usuario no pertenece a ninguna familia.")
+
+        bill = await self.repository.get_bill_by_id(bill_id, family_id)
+        if not bill:
+            raise ValueError("Cuenta por pagar no encontrada")
+
+        account_id = str(payment.account_id)
+        account = await self.repository.get_account(account_id, family_id)
+        if not account or (account.get('user_id') and str(account['user_id']) != str(user_id)):
+            raise ValueError("No puedes usar esa cuenta")
+
+        current = str(bill['next_due_date'])[:10] if bill.get('next_due_date') else None
+        expected = payment.due_date.isoformat() if payment.due_date else None
+        if current != expected:
+            raise BillAlreadyPaidError("Este cobro ya se registró. Actualiza la página.")
+
+        following = next_due_date_for(
+            bill.get('cadence') or 'monthly',
+            bill.get('day_of_month'),
+            date.fromisoformat(current) if current else payment.date,
+        ).isoformat()
+
+        # Primero se avanza la fecha: si otra persona ya pagó, no cambia nada.
+        if not await self.repository.move_due_date(bill_id, family_id, current, following):
+            raise BillAlreadyPaidError("Este cobro ya se registró. Actualiza la página.")
+
+        try:
+            transaction = await self.repository.insert_transaction({
+                "description": f"Pago: {bill.get('name')}",
+                "amount": payment.amount,
+                "type": "expense",
+                # A mediodía: a medianoche UTC en Colombia aún es el día anterior.
+                "date": f"{payment.date.isoformat()}T12:00:00+00:00",
+                "category_id": bill.get('category_id'),
+                "account_id": account_id,
+                "user_id": str(user_id),
+                "family_id": str(family_id),
+            })
+            if not transaction:
+                raise RuntimeError("La base de datos no devolvió el movimiento")
+        except Exception:
+            await self.repository.move_due_date(bill_id, family_id, following, current)
+            raise
+        return {"next_due_date": following, "transaction_id": str(transaction.get('id'))}
 
     async def delete_bill(self, user_id: str, bill_id: str) -> bool:
         profile_res = await self.repository.get_user_profile(user_id)

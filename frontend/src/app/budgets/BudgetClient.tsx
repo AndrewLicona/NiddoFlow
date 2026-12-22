@@ -7,6 +7,7 @@ import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import { Card } from '@/components/ui/molecules/Card';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 import { Plus, Target, Trash2, AlertCircle, CheckCircle2, Calendar, Save } from 'lucide-react';
 import { getWeekNumber, getIsoYear, getStartOfWeek } from '@/utils/date';
 import { useBudgets } from '@/hooks/useBudgets';
@@ -298,13 +299,12 @@ export default function BudgetClient({ userId }: { userId: string }) {
                                 <option key={cat.id} value={cat.id}>{cat.name}</option>
                             ))}
                         </InputField>
-                        <InputField
-                            label="Monto Máximo"
-                            type="number"
-                            placeholder="0.00"
+                        <MoneyField
+                            label="Monto máximo"
+                            min={0.01}
                             value={newBudget.amount}
                             name="amount"
-                            onChange={(e) => setNewBudget({ ...newBudget, amount: e.target.value })}
+                            onValueChange={(amount) => setNewBudget({ ...newBudget, amount })}
                             required
                         />
                         <InputField

@@ -6,6 +6,7 @@ import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import { Card } from '@/components/ui/molecules/Card';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 import { ArrowUpRight, ArrowDownLeft, Plus, Trash2, CheckCircle, Calendar, Info, AlertCircle, Paperclip, Loader2, X, Save } from 'lucide-react';
 import { uploadReceiptFile } from '@/utils/receipts';
 import { useDebts } from '@/hooks/useDebts';
@@ -250,13 +251,12 @@ export default function DebtClient() {
                                 required
                             />
                         </div>
-                        <InputField
+                        <MoneyField
                             label="Monto"
-                            type="number"
-                            placeholder="0.00"
+                            min={0.01}
                             value={newDebt.total_amount}
                             name="total_amount"
-                            onChange={(e) => setNewDebt({ ...newDebt, total_amount: e.target.value })}
+                            onValueChange={(total_amount) => setNewDebt({ ...newDebt, total_amount })}
                             required
                         />
 
@@ -349,13 +349,13 @@ export default function DebtClient() {
                             </div>
                         </div>
                         <form onSubmit={handleRecordPayment} className="grid grid-cols-1 md:grid-cols-2 gap-8 relative z-10">
-                            <InputField
-                                label="Monto del Pago"
-                                type="number"
-                                placeholder="0.00"
+                            <MoneyField
+                                label="Monto del pago"
+                                min={0.01}
                                 value={paymentData.amount}
                                 name="amount"
-                                onChange={(e) => setPaymentData({ ...paymentData, amount: e.target.value })}
+                                hint={`Falta por pagar: ${formatCurrency(payingDebt.remaining_amount)}`}
+                                onValueChange={(amount) => setPaymentData({ ...paymentData, amount })}
                                 required
                             />
                             <InputField

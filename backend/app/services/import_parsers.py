@@ -1,4 +1,4 @@
-"""Parsing de archivos bancarios (CSV y OFX/QFX).
+"""Parsing de archivos bancarios (CSV, Excel y OFX/QFX).
 
 Se separó del servicio para poder probarlo sin base de datos ni red: estas
 funciones son puras y no tocan Supabase.
@@ -9,35 +9,57 @@ import io
 import re
 import hashlib
 import unicodedata
-from typing import Dict, List, Optional, Tuple
+import zipfile
+from datetime import date, datetime
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from openpyxl import load_workbook
 
 # ---------------------------------------------------------------------------
 # Detección de columnas
 # ---------------------------------------------------------------------------
 
+# El orden importa: una columna ya asignada no se vuelve a usar. Así "Fecha
+# valor" es una fecha y no el importe, y "Tipo de movimiento" es el tipo y no
+# la descripción.
 COLUMN_ALIASES: Dict[str, List[str]] = {
     'date': [
         'fecha', 'fecha transaccion', 'fecha operacion', 'fecha movimiento',
         'fecha de transaccion', 'date', 'transaction date', 'value date',
         'fecha valor', 'posting date',
     ],
-    'description': [
-        'descripcion', 'concepto', 'detalle', 'narrativo', 'movimiento',
-        'description', 'memo', 'detalle del movimiento', 'concepto del movimiento',
+    'type': ['tipo', 'type', 'naturaleza', 'movimiento tipo', 'debito credito'],
+    'balance': ['saldo', 'balance', 'saldo actual', 'saldo anterior'],
+    # Muchos bancos separan lo que sale y lo que entra en dos columnas.
+    'debit': [
+        'debito', 'debitos', 'debe', 'cargo', 'cargos', 'retiro', 'retiros',
+        'salida', 'salidas', 'debit', 'withdrawal', 'withdrawals',
+    ],
+    'credit': [
+        'credito', 'creditos', 'haber', 'abono', 'abonos', 'deposito', 'depositos',
+        'entrada', 'entradas', 'credit', 'deposit', 'deposits',
     ],
     'amount': [
         'monto', 'valor', 'amount', 'importe', 'valor transaccion', 'monto transaccion',
-        'debe', 'credito', 'debito', 'value', 'import',
+        'value', 'import',
     ],
-    'type': ['tipo', 'type', 'naturaleza', 'movimiento tipo', 'debito credito'],
-    'category': ['categoria', 'categoría', 'category', 'subcategoria'],
     'merchant': [
         'comercio', 'merchant', 'establecimiento', 'comercio recibo',
         'comercio establecimiento', 'trade name',
     ],
+    'description': [
+        'descripcion', 'concepto', 'detalle', 'narrativo', 'movimiento',
+        'description', 'memo', 'detalle del movimiento', 'concepto del movimiento',
+        'transaccion', 'referencia',
+    ],
+    'category': ['categoria', 'categoría', 'category', 'subcategoria'],
     'account': ['cuenta', 'account', 'numero cuenta', 'account id', 'cuenta origen'],
-    'balance': ['saldo', 'balance', 'saldo actual', 'saldo anterior'],
 }
+
+# Los extractos suelen traer datos de la cuenta antes de la cabecera.
+HEADER_SEARCH_ROWS = 40
+MAX_ROWS = 20_000
+MAX_UNZIPPED_BYTES = 100 * 1024 * 1024
 
 # Palabras que delatan un gasto dentro de una descripción libre.
 EXPENSE_HINTS = [
@@ -78,7 +100,7 @@ def detect_columns(headers: List[str]) -> Dict[str, int]:
         best_idx = None
         best_len = 0
         for idx, header in enumerate(normalized):
-            if not header:
+            if not header or idx in mapping.values():
                 continue
             for alias in aliases:
                 alias_n = _normalize_header(alias)
@@ -89,8 +111,18 @@ def detect_columns(headers: List[str]) -> Dict[str, int]:
                     if len(alias_n) > best_len:
                         best_idx = idx
                         best_len = len(alias_n)
-            if best_idx is not None:
-                mapping[field] = best_idx
+        if best_idx is not None:
+            mapping[field] = best_idx
+
+    # Una sola columna de débito o de crédito es, sin más, la del importe.
+    if 'debit' in mapping and 'credit' in mapping:
+        mapping.pop('amount', None)
+    else:
+        single = mapping.pop('debit', None)
+        if single is None:
+            single = mapping.pop('credit', None)
+        if single is not None:
+            mapping.setdefault('amount', single)
 
     return mapping
 
@@ -131,7 +163,7 @@ def parse_amount(raw: object) -> Optional[float]:
         return None
 
     has_comma = ',' in text
-    has_dot = '.'
+    has_dot = '.' in text
 
     if has_comma and has_dot:
         # El separador decimal es el último que aparece
@@ -164,7 +196,15 @@ def parse_amount(raw: object) -> Optional[float]:
 
 
 def parse_date(raw: object) -> Optional[str]:
-    """Normaliza distintas fechas a ISO `YYYY-MM-DD`."""
+    """Normaliza distintas fechas a ISO `YYYY-MM-DD`; None si no existe."""
+    text = _date_text(raw)
+    try:
+        return date.fromisoformat(text).isoformat() if text else None
+    except ValueError:
+        return None
+
+
+def _date_text(raw: object) -> Optional[str]:
     if raw is None:
         return None
     text = str(raw).strip()
@@ -200,24 +240,31 @@ def parse_date(raw: object) -> Optional[str]:
             month, day = a, b
         else:
             day, month = a, b   # convención dd/mm (Colombia)
-        try:
-            return f"{year:04d}-{month:02d}-{day:02d}"
-        except Exception:
-            return None
+        return f"{year:04d}-{month:02d}-{day:02d}"
 
     return None
 
 
-def infer_type(amount: Optional[float], raw_type: Optional[str], description: Optional[str]) -> str:
-    """Deduce si la fila es ingreso o gasto."""
+def infer_type(
+    amount: Optional[float],
+    raw_type: Optional[str],
+    description: Optional[str],
+    signed: bool = False,
+) -> str:
+    """Deduce si la fila es ingreso o gasto.
+
+    ``signed`` indica que el archivo marca las salidas con signo negativo: en
+    ese caso un importe positivo es una entrada, diga lo que diga el texto.
+
+    Una transferencia del extracto también es entrada o salida: el banco no
+    dice a qué cuenta de la app corresponde el otro lado.
+    """
     if raw_type:
         t = _normalize_header(raw_type)
         if t in {'credito', 'crédito', 'credit', 'ingreso', 'income', 'abono', 'deposito'}:
             return 'income'
         if t in {'debito', 'débito', 'debit', 'gasto', 'expense', 'retiro', 'pago'}:
             return 'expense'
-        if t in {'transferencia', 'transfer'}:
-            return 'transfer'
 
     if amount is None:
         return 'expense'
@@ -225,6 +272,8 @@ def infer_type(amount: Optional[float], raw_type: Optional[str], description: Op
     # El signo manda: negativo es salida, positivo es entrada.
     if amount < 0:
         return 'expense'
+    if signed:
+        return 'income'
 
     desc = _normalize_header(description or '')
     for hint in INCOME_HINTS:
@@ -280,52 +329,125 @@ def compute_import_hash(date_iso: Optional[str], amount: Optional[float], mercha
 
 def parse_csv_content(content: bytes) -> Tuple[List[dict], List[str]]:
     """Lee un CSV y devuelve (filas crudas con claves canónicas, errores)."""
-    errors: List[str] = []
-    rows: List[dict] = []
-
-    try:
-        text = content.decode('utf-8-sig')
-    except UnicodeDecodeError:
+    if content.startswith((b'\xff\xfe', b'\xfe\xff')):
+        encodings = ('utf-16', 'latin-1')
+    else:
+        encodings = ('utf-8-sig', 'cp1252', 'latin-1')
+    text = ''
+    for encoding in encodings:
         try:
-            text = content.decode('latin-1')
-        except Exception as exc:
-            return [], [f"No se pudo decodificar el archivo: {exc}"]
-
-    # Detecta el delimitador
-    sample = text[:4096]
-    try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=',;\t|')
-        delimiter = dialect.delimiter
-    except Exception:
-        delimiter = ';' if sample.count(';') > sample.count(',') else ','
-
-    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-    headers = reader.fieldnames or []
-    if not headers:
-        return [], ["El archivo no tiene cabecera."]
-
-    mapping = detect_columns(headers)
-    if 'date' not in mapping or 'amount' not in mapping:
-        errors.append(
-            "No se pudo detectar la fecha o el importe. "
-            f"Cabeceras encontradas: {', '.join(headers)}. "
-            "Se esperaban columnas como 'fecha' y 'monto'."
-        )
-        return [], errors
-
-    for index, raw_row in enumerate(reader, start=2):
-        if not any((v or '').strip() for v in raw_row.values()):
+            text = content.decode(encoding)
+            break
+        except UnicodeError:
             continue
-        row = {}
-        for field, col_index in mapping.items():
-            try:
-                row[field] = raw_row[headers[col_index]]
-            except Exception:
+
+    if not text.strip():
+        return [], ["El archivo está vacío."]
+
+    # Con datos de la cuenta antes de la cabecera no se puede adivinar el
+    # separador por la primera línea: vale el que deja ver las columnas.
+    counts = {sep: text[:8192].count(sep) for sep in ';\t|,'}
+    failure: Tuple[List[dict], List[str]] = ([], [])
+    for delimiter in sorted(counts, key=counts.get, reverse=True):
+        try:
+            result = _read_table(csv.reader(io.StringIO(text), delimiter=delimiter))
+        except csv.Error as exc:
+            result = [], [f"No se pudo leer el archivo: {exc}"]
+        if not result[1]:
+            return result
+        failure = failure if failure[1] else result
+    return failure
+
+
+def parse_xlsx_content(content: bytes) -> Tuple[List[dict], List[str]]:
+    """Lee un Excel (.xlsx) y usa la primera hoja que tenga movimientos."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > MAX_UNZIPPED_BYTES:
+                return [], ["El archivo de Excel es demasiado grande."]
+        book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    except Exception:
+        return [], ["No se pudo abrir el archivo de Excel. Guárdalo de nuevo como .xlsx e inténtalo otra vez."]
+
+    failure: Tuple[List[dict], List[str]] = ([], ["El archivo de Excel no tiene datos."])
+    try:
+        for index, sheet in enumerate(book.worksheets):
+            # Algunos bancos declaran mal el tamaño de la hoja.
+            sheet.reset_dimensions()
+            result = _read_table(sheet.iter_rows(values_only=True))
+            if result[0]:
+                return result
+            if index == 0:
+                failure = result
+    finally:
+        book.close()
+    return failure
+
+
+def _cell_text(value: object) -> str:
+    if value is None:
+        return ''
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()[:10]
+    return str(value).strip()
+
+
+def _read_table(table: Iterable) -> Tuple[List[dict], List[str]]:
+    """Busca la cabecera y convierte cada fila a nuestras claves canónicas."""
+    rows: List[dict] = []
+    mapping: Dict[str, int] = {}
+    first_line: List[str] = []
+
+    for index, values in enumerate(table, start=1):
+        cells = list(values)
+        texts = [_cell_text(cell) for cell in cells]
+        if not any(texts):
+            continue
+
+        if not mapping:
+            first_line = first_line or [text for text in texts if text]
+            found = detect_columns(texts)
+            if 'date' in found and ('amount' in found or 'debit' in found):
+                mapping = found
+            elif index >= HEADER_SEARCH_ROWS:
+                break
+            continue
+
+        if len(rows) >= MAX_ROWS:
+            return [], [f"El archivo tiene más de {MAX_ROWS} filas. Divídelo por fechas."]
+
+        row: Dict[str, object] = {}
+        for field, column in mapping.items():
+            if column >= len(cells):
                 row[field] = None
+            elif field in ('amount', 'debit', 'credit'):
+                # Los números de Excel ya vienen como número: no se reinterpretan.
+                row[field] = cells[column]
+            else:
+                row[field] = texts[column]
+
+        if 'debit' in mapping:
+            debit = parse_amount(row.pop('debit'))
+            credit = parse_amount(row.pop('credit'))
+            if credit:
+                row['amount'], row['type'] = abs(credit), 'credito'
+            elif debit:
+                row['amount'], row['type'] = -abs(debit), 'debito'
+            else:
+                row['amount'] = None
+
         row['_row_number'] = index
         rows.append(row)
 
-    return rows, errors
+    if not mapping:
+        return [], [
+            "No encontramos las columnas de fecha y valor. "
+            f"El archivo empieza por: {', '.join(first_line)[:200]}. "
+            "Se esperaban columnas como 'fecha' y 'monto'."
+        ]
+    if not rows:
+        return [], ["El archivo tiene las columnas correctas, pero ningún movimiento."]
+    return rows, []
 
 
 OFX_FIELD_MAP = {

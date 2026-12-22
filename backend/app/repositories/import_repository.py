@@ -1,8 +1,12 @@
 """Acceso a datos del importador de movimientos bancarios."""
 
 from typing import List, Optional
-from datetime import datetime
+
+from fastapi.concurrency import run_in_threadpool
+
 from app.repositories.base import BaseRepository
+
+PAGE_SIZE = 1000
 
 
 class ImportRepository(BaseRepository):
@@ -32,20 +36,25 @@ class ImportRepository(BaseRepository):
         query = self.db.table("transactions") \
             .select("id, date, amount, description, merchant, import_hash, type, account_id") \
             .eq("family_id", family_id)
-        if since_date:
-            query = query.gte("date", since_date)
-        res = query.execute()
-        return res.data or []
+        if not since_date:
+            return (await run_in_threadpool(query.execute)).data or []
 
-    async def insert_transaction(self, data: dict):
-        try:
-            created = await self.prisma.transaction.create(data=data, include={"items": True})
-            if created:
-                return created.dict()
-        except Exception:
-            pass
-        res = self.db.table("transactions").insert(data).execute()
-        return (res.data or [None])[0]
+        # Supabase devuelve como mucho 1000 filas por consulta: sin paginar, un
+        # movimiento repetido podría pasar por nuevo.
+        query = query.gte("date", since_date).order("date").order("id")
+        rows: List[dict] = []
+        while True:
+            page = (await run_in_threadpool(
+                query.range(len(rows), len(rows) + PAGE_SIZE - 1).execute
+            )).data or []
+            rows.extend(page)
+            if len(page) < PAGE_SIZE:
+                return rows
+
+    async def insert_transactions(self, rows: List[dict]) -> List[str]:
+        """Inserta el bloque en una sola sentencia: o entra entero o no entra."""
+        res = await run_in_threadpool(self.db.table("transactions").insert(rows).execute)
+        return [str(row["id"]) for row in res.data or []]
 
     async def get_transaction_by_id(self, tx_id: str) -> Optional[dict]:
         res = self.db.table("transactions").select("*").eq("id", tx_id).limit(1).execute()

@@ -13,6 +13,7 @@ Pillow
 google-genai
 openai
 reportlab
+openpyxl
 
 # Pruebas (solo para desarrollo; no se usan en tiempo de ejecución)
 pytest

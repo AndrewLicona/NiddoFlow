@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CalendarClock, ReceiptText, ShoppingCart } from "lucide-react";
 import { createClient } from "@/utils/supabase/server";
 import { PageHeader } from "@/components/ui/molecules/PageHeader";
 import ShoppingClient from "../shopping/ShoppingClient";
@@ -9,9 +10,14 @@ import { Purchases } from "./Purchases";
 export const metadata = { title: "Recursos" };
 
 const sections = [
-    { id: "needs", label: "Necesidades" },
-    { id: "payments", label: "Pagos recurrentes" },
-    { id: "purchases", label: "Productos comprados" },
+    { id: "needs", label: "Por comprar", icon: ShoppingCart },
+    { id: "payments", label: "Pagos fijos", icon: CalendarClock },
+    { id: "purchases", label: "Precios", icon: ReceiptText },
+] as const;
+
+const scopes = [
+    { id: "family", label: "De la familia" },
+    { id: "personal", label: "Solo lo mío" },
 ] as const;
 
 export default async function ResourcesPage({ searchParams }: {
@@ -26,27 +32,47 @@ export default async function ResourcesPage({ searchParams }: {
     const section = sections.find(item => item.id === filters.section)?.id ?? "needs";
     const href = (nextScope: string, nextSection: string) =>
         `/resources?scope=${nextScope}&section=${nextSection}`;
-    const optionStyle = (active: boolean) =>
-        `inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold ${active ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-muted"}`;
+    const creatorId = scope === "personal" ? user.id : undefined;
 
     return (
         <main className="mx-auto max-w-4xl space-y-5 p-4 pb-32 md:p-8">
-            <PageHeader title="Recursos" description="Organiza lo que necesitas, lo que pagas y los productos que compraste." backHref="/" />
-            <nav aria-label="Vista de recursos" className="flex flex-wrap gap-2">
-                <Link href={href("family", section)} aria-current={scope === "family" ? "page" : undefined} className={optionStyle(scope === "family")}>Familiar</Link>
-                <Link href={href("personal", section)} aria-current={scope === "personal" ? "page" : undefined} className={optionStyle(scope === "personal")}>Personal</Link>
-            </nav>
-            {scope === "personal" && <p className="text-sm text-muted-foreground">Muestra los registros que tú agregaste. Los registros compartidos siguen disponibles en Familiar.</p>}
-            <nav aria-label="Secciones de recursos" className="flex flex-wrap gap-2 border-y border-foreground/10 py-3">
-                {sections.map(item => (
-                    <Link key={item.id} href={href(scope, item.id)} aria-current={section === item.id ? "page" : undefined} className={optionStyle(section === item.id)}>
-                        {item.label}
+            <PageHeader
+                title="Recursos"
+                description="Lo que falta en casa, lo que hay que pagar y cuánto cuestan las cosas."
+                backHref="/"
+                actions={
+                    <nav aria-label="De quién" className="flex w-full gap-1 rounded-xl bg-muted p-1 md:w-auto">
+                        {scopes.map(item => (
+                            <Link
+                                key={item.id}
+                                href={href(item.id, section)}
+                                aria-current={scope === item.id ? "page" : undefined}
+                                className={`inline-flex min-h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg px-4 text-sm font-semibold ${scope === item.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                    </nav>
+                }
+            />
+            <nav aria-label="Secciones de recursos" className="grid grid-cols-3 gap-2">
+                {sections.map(({ id, label, icon: Icon }) => (
+                    <Link
+                        key={id}
+                        href={href(scope, id)}
+                        aria-current={section === id ? "page" : undefined}
+                        className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border px-2 text-center text-sm font-semibold sm:flex-row sm:gap-2 ${section === id
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-foreground/10 bg-card text-foreground hover:border-primary/45"}`}
+                    >
+                        <Icon size={18} aria-hidden="true" />
+                        {label}
                     </Link>
                 ))}
             </nav>
             {section === "needs" && <ShoppingClient key={scope} scope={scope} />}
-            {section === "payments" && <BillsClient key={scope} creatorId={scope === "personal" ? user.id : undefined} />}
-            {section === "purchases" && <Purchases key={scope} creatorId={scope === "personal" ? user.id : undefined} />}
+            {section === "payments" && <BillsClient key={scope} creatorId={creatorId} />}
+            {section === "purchases" && <Purchases key={scope} creatorId={creatorId} />}
         </main>
     );
 }

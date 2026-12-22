@@ -3,7 +3,8 @@
 Reglas de seguridad que este servicio garantiza:
 
 1. `preview` NUNCA escribe. Solo analiza y devuelve qué habría que crear.
-2. `commit` solo crea las filas marcadas como `selected` y con estado `new`.
+2. `commit` solo crea las filas marcadas como `selected`, y nunca las que son
+   duplicadas o inválidas. Las dudosas (`conflict`) llegan sin marcar.
 3. Ninguna operación borra movimientos existentes. Si un movimiento de la app no
    aparece en el archivo del banco, se reporta en `missing_in_bank` para que el
    usuario lo revise a mano.
@@ -19,19 +20,25 @@ from app.models.bank_import import (
     ImportPreviewResponse,
     ImportRow,
 )
+from fastapi.concurrency import run_in_threadpool
+from postgrest.exceptions import APIError
+
 from app.repositories.import_repository import ImportRepository
+from app.services.categories_service import CategoriesService
 from app.services.import_parsers import (
     compute_import_hash,
-    detect_columns,
     infer_type,
     normalize_merchant,
     parse_amount,
     parse_csv_content,
     parse_date,
     parse_ofx_content,
+    parse_xlsx_content,
 )
 
 logger = logging.getLogger(__name__)
+
+INSERT_BATCH = 200
 
 # Margen de días antes de la fecha más antigua del archivo para buscar duplicados.
 DUPLICATE_LOOKBACK_DAYS = 3
@@ -57,12 +64,23 @@ class ImportService:
         if not family_id:
             return ImportPreviewResponse(errors=["El usuario no pertenece a ninguna familia."])
 
-        # Detecta el formato
-        detected_format = "ofx" if _looks_like_ofx(content) else "csv"
-        if detected_format == "ofx":
-            raw_rows, errors = parse_ofx_content(content)
+        # El contenido manda sobre la extensión del archivo.
+        if _looks_like_ofx(content):
+            detected_format, parser = "ofx", parse_ofx_content
+        elif content.startswith(b'PK\x03\x04'):
+            detected_format, parser = "xlsx", parse_xlsx_content
+        elif content.startswith(b'\xd0\xcf\x11\xe0'):
+            return ImportPreviewResponse(detected_format="xls", errors=[
+                "Este Excel es de un formato antiguo (.xls) o tiene contraseña. "
+                "Ábrelo, guárdalo como .xlsx sin contraseña y vuelve a subirlo."
+            ])
+        elif content.startswith(b'%PDF'):
+            return ImportPreviewResponse(detected_format="pdf", errors=[
+                "Los extractos en PDF no se pueden importar. Descarga el archivo en Excel o CSV desde tu banco."
+            ])
         else:
-            raw_rows, errors = parse_csv_content(content)
+            detected_format, parser = "csv", parse_csv_content
+        raw_rows, errors = await run_in_threadpool(parser, content)
 
         if errors and not raw_rows:
             return ImportPreviewResponse(
@@ -70,12 +88,14 @@ class ImportService:
                 errors=errors,
             )
 
-        accounts = await self.repository.get_accounts_by_family(family_id)
+        accounts = await self._get_usable_accounts(family_id, user_id)
         categories = await self.repository.get_categories_by_family(family_id)
         category_by_name = {c['name'].lower(): c for c in categories}
 
-        rows = [self._build_row(raw, category_by_name) for raw in raw_rows]
-        rows = [r for r in rows if r is not None]
+        # Si alguna salida viene en negativo, los importes positivos son entradas.
+        signed = any((parse_amount(raw.get('amount')) or 0) < 0 for raw in raw_rows)
+        rows = [self._build_row(raw, category_by_name, signed) for raw in raw_rows]
+        self._suggest_categories(rows, categories)
 
         # Marca duplicados contra lo que ya está registrado
         await self._mark_duplicates(rows, family_id)
@@ -112,10 +132,10 @@ class ImportService:
         if not family_id:
             return ImportCommitResponse(errors=["El usuario no pertenece a ninguna familia."])
 
-        accounts = await self.repository.get_accounts_by_family(family_id)
-        valid_account_ids = {a['id'] for a in accounts}
+        accounts = await self._get_usable_accounts(family_id, user_id)
+        valid_account_ids = {str(a['id']) for a in accounts}
 
-        created_ids: List[str] = []
+        pending: List[Tuple[int, dict]] = []
         skipped = 0
         errors: List[str] = []
 
@@ -143,7 +163,8 @@ class ImportService:
                 "description": row.description or row.merchant or "Importado del banco",
                 "amount": abs(float(row.amount)),
                 "type": row.type,
-                "date": row.date,
+                # A mediodía: a medianoche UTC en Colombia aún es el día anterior.
+                "date": f"{row.date[:10]}T12:00:00+00:00",
                 "category_id": row.category_id or request.default_category_id,
                 "account_id": str(account_id),
                 "user_id": str(user_id),
@@ -152,20 +173,11 @@ class ImportService:
                 "import_hash": row.import_hash,
                 "source": "import",
             }
-            # Los campos opcionales solo se envían si tienen valor, para no
-            # romper en bases de datos donde la columna aún no existe.
-            data = {k: v for k, v in data.items() if v is not None}
+            pending.append((row.row_number, data))
 
-            try:
-                created = await self.repository.insert_transaction(data)
-                if created:
-                    created_ids.append(str(created.get('id')))
-                else:
-                    skipped += 1
-            except Exception as exc:
-                logger.error(f"Error importando la fila {row.row_number}: {exc}")
-                errors.append(f"Fila {row.row_number}: {exc}")
-                skipped += 1
+        created_ids, insert_errors = await self._insert_all(pending)
+        errors.extend(insert_errors)
+        skipped += len(pending) - len(created_ids)
 
         # Lo que está en la app pero no llegó en el archivo del banco NO se borra:
         # solo se informa para revisión manual.
@@ -183,7 +195,58 @@ class ImportService:
     # Auxiliares
     # ------------------------------------------------------------------
 
-    def _build_row(self, raw: Dict, category_by_name: Dict[str, dict]) -> Optional[ImportRow]:
+    async def _get_usable_accounts(self, family_id: str, user_id: str) -> List[dict]:
+        """Cuentas compartidas y propias; no las personales de otros miembros."""
+        accounts = await self.repository.get_accounts_by_family(family_id)
+        return [
+            account for account in accounts
+            if not account.get('user_id') or str(account['user_id']) == str(user_id)
+        ]
+
+    async def _insert_all(self, pending: List[Tuple[int, dict]]) -> Tuple[List[str], List[str]]:
+        """Guarda por bloques. Devuelve (ids creados, errores)."""
+        created: List[str] = []
+        errors: List[str] = []
+        for start in range(0, len(pending), INSERT_BATCH):
+            batch = pending[start:start + INSERT_BATCH]
+            try:
+                created.extend(await self.repository.insert_transactions([data for _, data in batch]))
+                continue
+            except APIError as exc:
+                # La base de datos rechazó el bloque entero: no quedó nada
+                # guardado, así que se reintenta fila a fila para aislar el fallo.
+                logger.warning("Bloque de importación rechazado: %s", exc)
+            except Exception as exc:
+                # Sin respuesta no se sabe si se guardó: repetir podría duplicar.
+                logger.error("Importación interrumpida: %s", exc)
+                errors.append(
+                    f"Se perdió la conexión a partir de la fila {batch[0][0]}. "
+                    "Vuelve a subir el archivo: lo que ya se guardó saldrá como duplicado."
+                )
+                break
+
+            for row_number, data in batch:
+                try:
+                    created.extend(await self.repository.insert_transactions([data]))
+                except Exception as exc:
+                    logger.error("Error importando la fila %s: %s", row_number, exc)
+                    errors.append(f"Fila {row_number}: no se pudo guardar.")
+        return created, errors
+
+    def _suggest_categories(self, rows: List[ImportRow], categories: List[dict]) -> None:
+        """Propone una categoría por el texto cuando el banco no la trae."""
+        matcher = CategoriesService(None)
+        by_type = {
+            kind: [c for c in categories if c.get('type') == kind]
+            for kind in ('income', 'expense')
+        }
+        for row in rows:
+            if row.category_id:
+                continue
+            text = ' '.join(filter(None, [row.merchant, row.description]))
+            row.category_id, row.category_name = matcher.match_category(text, by_type.get(row.type, []))
+
+    def _build_row(self, raw: Dict, category_by_name: Dict[str, dict], signed: bool = False) -> ImportRow:
         row_number = raw.get('_row_number', 0)
 
         date_iso = parse_date(raw.get('date'))
@@ -191,14 +254,14 @@ class ImportService:
         description = (raw.get('description') or '').strip() or None
         merchant, description = normalize_merchant(description, raw.get('merchant'))
 
-        row_type = infer_type(amount, raw.get('type'), description or merchant)
+        row_type = infer_type(amount, raw.get('type'), description or merchant, signed)
 
         category_id = None
         category_name = None
         raw_category = (raw.get('category') or '').strip()
         if raw_category:
             found = category_by_name.get(raw_category.lower())
-            if found:
+            if found and found.get('type') in (None, row_type):
                 category_id = found['id']
                 category_name = found['name']
 
@@ -242,19 +305,23 @@ class ImportService:
             existing = await self.repository.get_existing_movements(family_id, since)
         except Exception as exc:
             logger.warning(f"No se pudo consultar los movimientos existentes: {exc}")
+            for row in valid_rows:
+                row.status = 'conflict'
+                row.selected = False
+                row.duplicate_reason = 'No se pudo comprobar si ya estaba registrado.'
             return
 
         by_hash: Dict[str, dict] = {}
         by_key: Dict[Tuple, dict] = {}
+        by_day: Dict[Tuple, List[dict]] = {}
         for tx in existing:
             if tx.get('import_hash'):
                 by_hash[tx['import_hash']] = tx
-            key = (
-                str(tx.get('date'))[:10],
-                round(float(tx.get('amount') or 0), 2),
-                (tx.get('merchant') or '').lower().strip(),
-            )
-            by_key.setdefault(key, tx)
+            # En la app el importe se guarda siempre en positivo; en el extracto
+            # los gastos pueden venir en negativo. Se comparan sin signo.
+            day = (str(tx.get('date'))[:10], round(abs(float(tx.get('amount') or 0)), 2))
+            by_key.setdefault((*day, (tx.get('merchant') or '').lower().strip()), tx)
+            by_day.setdefault(day, []).append(tx)
 
         for row in valid_rows:
             if row.import_hash and row.import_hash in by_hash:
@@ -264,9 +331,9 @@ class ImportService:
                 row.selected = False
                 continue
 
-            key = (row.date, round(float(row.amount), 2), (row.merchant or '').lower().strip())
-            match = by_key.get(key)
-            if match:
+            day = (row.date, round(abs(float(row.amount)), 2))
+            match = by_key.get((*day, (row.merchant or '').lower().strip()))
+            if match and _same_direction(match, row):
                 row.status = 'duplicate'
                 row.duplicate_of = str(match.get('id'))
                 row.duplicate_reason = 'Ya existe un movimiento con la misma fecha, importe y comercio.'
@@ -274,17 +341,11 @@ class ImportService:
                 continue
 
             # Mismo importe y fecha, pero comercio distinto: posible conflicto.
-            same_day = [
-                tx for tx in existing
-                if str(tx.get('date'))[:10] == row.date
-                and round(float(tx.get('amount') or 0), 2) == round(float(row.amount), 2)
-            ]
-            if same_day:
+            similar = next((tx for tx in by_day.get(day, []) if _same_direction(tx, row)), None)
+            if similar:
                 row.status = 'conflict'
-                row.duplicate_reason = (
-                    'Hay otro movimiento el mismo día con el mismo importe pero distinto comercio. '
-                    'Revísalo antes de importar.'
-                )
+                name = similar.get('description') or similar.get('merchant') or 'sin descripción'
+                row.duplicate_reason = f'Ya registraste «{name}» ese día por el mismo valor. ¿Es el mismo?'
                 row.selected = False
 
     async def _find_missing_in_bank(self, created_ids: List[str], family_id: str) -> List[dict]:
@@ -312,6 +373,11 @@ class ImportService:
                     "note": "Estaba en la app pero no en el archivo del banco. No se ha borrado.",
                 })
         return missing[:200]
+
+
+def _same_direction(tx: dict, row: ImportRow) -> bool:
+    """Un ingreso y un gasto del mismo valor no son el mismo movimiento."""
+    return tx.get('type') not in ('income', 'expense') or tx['type'] == row.type
 
 
 def _looks_like_ofx(content: bytes) -> bool:

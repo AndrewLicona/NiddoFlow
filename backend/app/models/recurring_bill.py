@@ -5,7 +5,7 @@ seguro, la universidad. Son Compromisos con fecha de cobro, distintos de
 las `debts` (que son deudas con personas).
 """
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
 from uuid import UUID
 from datetime import date, datetime
@@ -37,6 +37,15 @@ class RecurringBillUpdate(BaseModel):
     category_id: Optional[UUID] = None
     is_active: Optional[bool] = None
     notes: Optional[str] = None
+
+
+class RecurringBillPayment(BaseModel):
+    """Payload de POST /recurring-bills/{id}/pay."""
+    account_id: UUID
+    amount: float = Field(gt=0)
+    date: date
+    # El cobro que el usuario está pagando, tal como lo ve en pantalla.
+    due_date: Optional[date] = None
 
 
 class RecurringBillResponse(RecurringBillBase):

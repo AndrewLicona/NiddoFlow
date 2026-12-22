@@ -42,11 +42,6 @@ export function useTransactions(params: { scope?: string; limit?: number; start_
         },
     });
 
-    const exportTransactions = useMutation({
-        mutationFn: (params: { scope?: string; start_date?: string; end_date?: string }) =>
-            transactionsApi.exportTransactions(params),
-    });
-
     return {
         transactions: data || [],
         isLoading,
@@ -54,6 +49,5 @@ export function useTransactions(params: { scope?: string; limit?: number; start_
         createTransaction,
         updateTransaction,
         deleteTransaction,
-        exportTransactions,
     };
 }

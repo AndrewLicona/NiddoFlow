@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/molecules/Card';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 import { useGoals } from '@/hooks/useGoals';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCategories } from '@/hooks/useCategories';
@@ -20,9 +21,6 @@ import {
     TrendingUp,
     Wallet,
 } from 'lucide-react';
-
-/** Convierte "1.000.000" o "1000000" en número. */
-const parseAmount = (value: string): number => Number(value.replace(/[^\d]/g, '')) || 0;
 
 /** Formatea una fecha "YYYY-MM-DD" sin desfase de zona horaria. */
 const formatDate = (value: string | null | undefined): string | null => {
@@ -78,7 +76,7 @@ export default function GoalsClient() {
         e.preventDefault();
 
         const trimmedName = name.trim();
-        const targetAmount = parseAmount(amount);
+        const targetAmount = Number(amount);
 
         if (!trimmedName) {
             setFormError('Ponle un nombre a la meta.');
@@ -110,7 +108,7 @@ export default function GoalsClient() {
     };
 
     const handleContribute = async (goal: SavingsGoal) => {
-        const contribution = parseAmount(contributionAmount);
+        const contribution = Number(contributionAmount);
 
         if (contribution <= 0) {
             setContributionError('Escribe el monto del aporte.');
@@ -197,13 +195,11 @@ export default function GoalsClient() {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                     />
-                    <InputField
-                        label="Objetivo (COP)"
-                        type="number"
-                        min={0}
-                        placeholder="2000000"
+                    <MoneyField
+                        label="Objetivo"
+                        placeholder="2.000.000"
                         value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        onValueChange={setAmount}
                     />
                     <InputField
                         label="Fecha objetivo"
@@ -344,13 +340,11 @@ export default function GoalsClient() {
 
                                 {isOpen ? (
                                     <div className="p-4 rounded-2xl bg-foreground/[0.02] border border-foreground/[0.05] space-y-3">
-                                        <InputField
+                                        <MoneyField
                                             label="Monto del aporte"
-                                            type="number"
-                                            min={0}
-                                            placeholder="200000"
+                                            placeholder="200.000"
                                             value={contributionAmount}
-                                            onChange={(e) => setContributionAmount(e.target.value)}
+                                            onValueChange={setContributionAmount}
                                         />
                                         {accounts.length > 0 && (
                                             <InputField

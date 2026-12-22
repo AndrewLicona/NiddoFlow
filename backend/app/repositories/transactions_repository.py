@@ -1,5 +1,6 @@
 from typing import List, Optional
 from datetime import datetime
+from app.date_ranges import date_filter
 from app.repositories.base import BaseRepository
 
 class TransactionsRepository(BaseRepository):
@@ -277,9 +278,7 @@ class TransactionsRepository(BaseRepository):
         }
 
         if start_date or end_date:
-            where["date"] = {}
-            if start_date: where["date"]["gte"] = start_date
-            if end_date: where["date"]["lte"] = end_date
+            where["date"] = date_filter(start_date, end_date)
 
         return await self.prisma.transaction.find_many(
             where=where,
@@ -298,9 +297,7 @@ class TransactionsRepository(BaseRepository):
             "type": "transfer"
         }
         if start_date or end_date:
-            where["date"] = {}
-            if start_date: where["date"]["gte"] = start_date
-            if end_date: where["date"]["lte"] = end_date
+            where["date"] = date_filter(start_date, end_date)
 
         return await self.prisma.transaction.find_many(
             where=where,

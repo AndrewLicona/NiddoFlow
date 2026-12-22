@@ -1,13 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
-from typing import List, Optional
-from datetime import datetime
-from html import escape
+from fastapi.responses import Response
+from typing import List, Literal, Optional
 from uuid import UUID
 from pydantic import BaseModel, Field
 from app.models.transaction import TransactionItemCreate
-import io
 from app.dependencies import get_current_user
 from app.models.transaction import TransactionCreate, TransactionResponse, TransactionUpdate
 from app.models.transaction_item import (
@@ -16,14 +13,9 @@ from app.models.transaction_item import (
 )
 from app.repositories.transactions_repository import TransactionsRepository
 from app.services.receipt_links import EXPORT_SECONDS, sign_receipt, sign_receipts
+from app.date_ranges import date_filter
+from app.services.transactions_export import build_pdf, build_xlsx
 from app.services.transactions_service import TransactionsService
-
-# PDF Imports
-from io import BytesIO
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.pagesizes import letter
-from reportlab.lib import colors
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -111,6 +103,7 @@ async def get_transactions(
     user = Depends(get_current_user),
     service: TransactionsService = Depends(get_transactions_service)
 ):
+    _check_dates(start_date, end_date)
     return await service.get_transactions(user.id, scope, start_date, end_date, limit)
 
 @router.patch("/{transaction_id}", response_model=TransactionResponse)
@@ -161,66 +154,42 @@ async def delete_transaction(
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+def _check_dates(start_date: Optional[str], end_date: Optional[str]) -> None:
+    try:
+        date_filter(start_date, end_date)
+    except (ValueError, OverflowError):
+        raise HTTPException(status_code=422, detail="Las fechas no son válidas.")
+    if start_date and end_date and start_date[:10] > end_date[:10]:
+        raise HTTPException(status_code=422, detail="La fecha inicial es posterior a la final.")
+
+
 @router.get("/export")
 async def export_transactions(
-    scope: str = "family",
+    scope: Literal["family", "personal"] = "family",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    format: Literal["pdf", "xlsx"] = "pdf",
     user = Depends(get_current_user),
     service: TransactionsService = Depends(get_transactions_service)
 ):
-    # For now keeping PDF logic here or we could move it to a helper. 
-    # Let's use the service to get the data first.
+    """Descarga el historial como PDF o como Excel."""
+    _check_dates(start_date, end_date)
     transactions = await service.get_transactions(user.id, scope, start_date, end_date)
-    
-    # Generar PDF (same logic as before but using enriched data)
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=18)
-    
-    data = [["Fecha", "Tipo", "Descripción", "Monto", "Categoría", "Cuenta", "Usuario", "Recibo"]]
-    styles = getSampleStyleSheet()
-    link_style = styles["BodyText"]
-    link_style.alignment = 1 # Center
 
-    receipt_links = await run_in_threadpool(
-        sign_receipts, [tx.get("receipt_url") for tx in transactions], EXPORT_SECONDS
-    )
+    if format == "xlsx":
+        content = await run_in_threadpool(build_xlsx, transactions)
+        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        receipt_links = await run_in_threadpool(
+            sign_receipts, [tx.get("receipt_url") for tx in transactions], EXPORT_SECONDS
+        )
+        content = await run_in_threadpool(
+            build_pdf, transactions, receipt_links, scope, start_date, end_date
+        )
+        media_type = "application/pdf"
 
-    for tx in transactions:
-        receipt_cell = "-"
-        receipt_link = receipt_links.get(tx.get("receipt_url"))
-        if receipt_link:
-            receipt_cell = Paragraph(f'<a href="{escape(receipt_link)}" color="blue">Ver</a>', link_style)
-
-        data.append([
-            tx.get("date")[:10],
-            tx.get("type"),
-            Paragraph(tx.get("description") or "", styles['Normal']),
-            f"${tx.get('amount'):,.2f}",
-            tx.get("category_name") or "-",
-            tx.get("account_name") or "-",
-            tx.get("user_name") or "-",
-            receipt_cell
-        ])
-
-    table = Table(data, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-    ]))
-    
-    elements = [table]
-    doc.build(elements)
-    buffer.seek(0)
-    filename = f"audit_export_{scope}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-    return StreamingResponse(
-        buffer,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f"attachment; filename=movimientos.{format}"},
     )

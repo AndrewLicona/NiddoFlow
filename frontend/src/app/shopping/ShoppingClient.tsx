@@ -1,428 +1,325 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { Card } from '@/components/ui/molecules/Card';
-import { Typography } from '@/components/ui/atoms/Typography';
+import { useRef, useState, type FormEvent } from 'react';
+import { Check, Plus, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
-import { useShopping } from '@/hooks/useShopping';
-import { useCategories } from '@/hooks/useCategories';
+import { EmptyState, ListError, ListSkeleton } from '@/components/ui/molecules/ListState';
+import { Modal } from '@/components/ui/molecules/Modal';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
+import { Segmented } from '@/components/ui/molecules/Segmented';
+import { SelectField } from '@/components/ui/molecules/SelectField';
 import { useAccounts } from '@/hooks/useAccounts';
-import { formatCurrency } from '@/utils/format';
+import { useCategories } from '@/hooks/useCategories';
+import { useShopping } from '@/hooks/useShopping';
 import type { ShoppingItem, ShoppingPriority } from '@/lib/api/shopping.api';
-import {
-    ShoppingCart,
-    Plus,
-    Trash2,
-    Check,
-    Loader2,
-    AlertTriangle,
-    ChevronRight,
-    Wallet,
-} from 'lucide-react';
+import { formatDay, localDate } from '@/utils/date';
+import { formatCurrency } from '@/utils/format';
+import { formatQuantity } from '@/utils/numbers';
 
-const PRIORITY_LABELS: Record<ShoppingPriority, string> = {
-    low: 'Baja',
-    normal: 'Media',
-    high: 'Alta',
-};
+type Scope = 'family' | 'personal';
+type Dialog = { kind: 'edit' | 'buy'; item: ShoppingItem } | null;
 
-const PRIORITY_STYLES: Record<ShoppingPriority, string> = {
-    low: 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-500/20 text-emerald-700 dark:text-emerald-300',
-    normal: 'bg-blue-50 dark:bg-blue-900/20 border-blue-100 dark:border-blue-500/20 text-blue-700 dark:text-blue-300',
-    high: 'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-500/20 text-rose-700 dark:text-rose-300',
-};
+const PRIORITIES: { value: ShoppingPriority; label: string }[] = [
+    { value: 'high', label: 'Urgente' },
+    { value: 'normal', label: 'Normal' },
+    { value: 'low', label: 'Sin prisa' },
+];
+const PRIORITY_ORDER: Record<ShoppingPriority, number> = { high: 0, normal: 1, low: 2 };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+interface Details {
+    category_id: string;
+    quantity: string;
+    estimated_price: string;
+    priority: ShoppingPriority;
+}
 
-export default function ShoppingClient({ scope = "family" }: { scope?: "family" | "personal" }) {
-    const { items, isLoading, error, createItem, deleteItem, purchaseItem } = useShopping(scope);
+const NO_DETAILS: Details = { category_id: '', quantity: '1', estimated_price: '', priority: 'normal' };
+
+const toPayload = (name: string, details: Details) => ({
+    name: name.trim(),
+    category_id: details.category_id || null,
+    quantity: Number(details.quantity) || 1,
+    estimated_price: details.estimated_price ? Number(details.estimated_price) : null,
+    priority: details.priority,
+});
+
+export default function ShoppingClient({ scope = 'family' }: { scope?: Scope }) {
+    const [view, setView] = useState<'pending' | 'purchased'>('pending');
+
+    return (
+        <section aria-label="Lista de compras" className="space-y-5">
+            <Segmented
+                label="Qué ver"
+                value={view}
+                onChange={setView}
+                className="sm:w-fit"
+                options={[{ value: 'pending', label: 'Pendientes' }, { value: 'purchased', label: 'Ya comprados' }]}
+            />
+            {view === 'pending' ? <PendingList scope={scope} /> : <PurchasedList scope={scope} />}
+        </section>
+    );
+}
+
+function PendingList({ scope }: { scope: Scope }) {
+    const { items, isLoading, error } = useShopping(scope);
     const { categories } = useCategories();
-    const { accounts } = useAccounts();
+    const [dialog, setDialog] = useState<Dialog>(null);
 
+    const categoryNames = new Map<string, string>(categories.map((category: { id: string; name: string }) => [category.id, category.name]));
+    const groups = new Map<string, ShoppingItem[]>();
+    for (const item of [...items].sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority])) {
+        const name = categoryNames.get(item.category_id ?? '') ?? '';
+        groups.set(name, [...(groups.get(name) ?? []), item]);
+    }
+    const sorted = [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b, 'es'));
+    const total = items.reduce((sum, item) => sum + Number(item.estimated_price || 0), 0);
+    const withoutPrice = items.filter(item => !item.estimated_price).length;
+
+    return (
+        <>
+            <QuickAdd scope={scope} />
+            {error && <ListError>No se pudo cargar la lista. Revisa tu conexión y vuelve a entrar.</ListError>}
+            {isLoading && <ListSkeleton />}
+            {!isLoading && !error && items.length === 0 && (
+                <EmptyState icon={ShoppingCart} title="No falta nada">
+                    Escribe arriba lo que se acabe y todos en casa lo verán en esta lista.
+                </EmptyState>
+            )}
+
+            {items.length > 0 && (
+                <p className="px-1 text-sm text-muted-foreground">
+                    <strong className="text-foreground">{items.length} {items.length === 1 ? 'cosa' : 'cosas'}</strong>
+                    {total > 0 && <> · cerca de <strong className="text-foreground tabular-nums">{formatCurrency(total)}</strong></>}
+                    {total > 0 && withoutPrice > 0 && ` (${withoutPrice} sin precio)`}
+                </p>
+            )}
+
+            {sorted.map(([name, groupItems]) => (
+                <div key={name} className="space-y-2">
+                    {(name || sorted.length > 1) && <h2 className="px-1 text-sm font-bold text-muted-foreground">{name || 'Sin categoría'}</h2>}
+                    <ul className="overflow-hidden rounded-2xl border border-foreground/10 bg-card">
+                        {groupItems.map(item => (
+                            <li key={item.id} className="flex items-center border-b border-foreground/[0.07] last:border-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setDialog({ kind: 'buy', item })}
+                                    aria-label={`Marcar ${item.name} como comprado`}
+                                    className="group flex h-16 w-14 shrink-0 items-center justify-center"
+                                >
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-foreground/30 text-transparent transition-colors group-hover:border-emerald-500 group-hover:text-emerald-500">
+                                        <Check size={16} strokeWidth={3} />
+                                    </span>
+                                </button>
+                                <button type="button" onClick={() => setDialog({ kind: 'edit', item })} aria-label={`Editar ${item.name}`} className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 pr-4 text-left">
+                                    <span className="min-w-0">
+                                        <span className="block truncate font-semibold">{item.name}</span>
+                                        {(item.priority === 'high' || Number(item.quantity) !== 1) && (
+                                            <span className="block text-sm text-muted-foreground">
+                                                {item.priority === 'high' && <span className="font-semibold text-rose-600 dark:text-rose-400">Urgente</span>}
+                                                {item.priority === 'high' && Number(item.quantity) !== 1 && ' · '}
+                                                {Number(item.quantity) !== 1 && `${formatQuantity(Number(item.quantity))} unidades`}
+                                            </span>
+                                        )}
+                                    </span>
+                                    {item.estimated_price ? <span className="shrink-0 text-sm font-semibold tabular-nums text-muted-foreground">{formatCurrency(item.estimated_price)}</span> : null}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ))}
+
+            {dialog?.kind === 'edit' && <EditItem scope={scope} item={dialog.item} onClose={() => setDialog(null)} />}
+            {dialog?.kind === 'buy' && <BuyItem scope={scope} item={dialog.item} onClose={() => setDialog(null)} />}
+        </>
+    );
+}
+
+function DetailFields({ details, onChange }: { details: Details; onChange: (details: Details) => void }) {
+    const { categories } = useCategories();
+    return (
+        <>
+            <Segmented label="Prioridad" value={details.priority} onChange={priority => onChange({ ...details, priority })} options={PRIORITIES} />
+            <SelectField label="Categoría" aria-label="Categoría" value={details.category_id} onChange={event => onChange({ ...details, category_id: event.target.value })}>
+                <option value="">Sin categoría</option>
+                {categories.filter((category: { type: string }) => category.type === 'expense').map((category: { id: string; name: string }) => (
+                    <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+            </SelectField>
+            <div className="grid grid-cols-[6rem_1fr] items-start gap-3">
+                <InputField label="Cantidad" aria-label="Cantidad" type="number" inputMode="decimal" min="0.001" step="0.001" value={details.quantity} onChange={event => onChange({ ...details, quantity: event.target.value })} />
+                <MoneyField label="Precio total aproximado" value={details.estimated_price} onValueChange={estimated_price => onChange({ ...details, estimated_price })} />
+            </div>
+        </>
+    );
+}
+
+function QuickAdd({ scope }: { scope: Scope }) {
+    const { createItem } = useShopping(scope);
+    const nameInput = useRef<HTMLInputElement>(null);
     const [name, setName] = useState('');
-    const [categoryInput, setCategoryInput] = useState('');
-    const [priority, setPriority] = useState<ShoppingPriority>('normal');
-    const [estimatedPrice, setEstimatedPrice] = useState('');
-    const [formError, setFormError] = useState('');
-    const [isSaving, setIsSaving] = useState(false);
+    const [details, setDetails] = useState(NO_DETAILS);
+    const [showDetails, setShowDetails] = useState(false);
 
-    const [purchasing, setPurchasing] = useState<ShoppingItem | null>(null);
-    const [purchaseAccount, setPurchaseAccount] = useState('');
-    const [purchaseAmount, setPurchaseAmount] = useState('');
-    const [purchaseDate, setPurchaseDate] = useState(todayIso());
-    const [purchaseError, setPurchaseError] = useState('');
-
-    const expenseCategories = useMemo(
-        () => categories.filter((c) => c.type === 'expense'),
-        [categories]
-    );
-
-    const categoryName = useCallback(
-        (id: string | null | undefined) =>
-            categories.find((c) => c.id === id)?.name || 'Sin categoría',
-        [categories]
-    );
-
-    /** Agrupa los pendientes por categoría (las que no tienen, van al final). */
-    const grouped = useMemo(() => {
-        const groups = new Map<string, ShoppingItem[]>();
-        items.forEach((item) => {
-            const key = item.category_id || 'sin-categoria';
-            const list = groups.get(key) || [];
-            list.push(item);
-            groups.set(key, list);
-        });
-        return Array.from(groups.entries()).sort(([keyA], [keyB]) => {
-            if (keyA === 'sin-categoria') return 1;
-            if (keyB === 'sin-categoria') return -1;
-            return categoryName(keyA).localeCompare(categoryName(keyB));
-        });
-    }, [items, categoryName]);
-
-    const totalEstimated = items.reduce((acc, item) => acc + Number(item.estimated_price || 0), 0);
-
-    const handleAdd = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const trimmed = name.trim();
-        if (!trimmed) {
-            setFormError('Escribe qué necesitas.');
-            return;
-        }
-
-        // Autocompletado: si el texto de categoría coincide con una categoría existente, la usamos.
-        const matched = expenseCategories.find(
-            (c) => c.name.toLowerCase() === categoryInput.trim().toLowerCase()
-        );
-
-        setFormError('');
-        setIsSaving(true);
+    const add = async (event: FormEvent) => {
+        event.preventDefault();
+        if (!name.trim() || createItem.isPending) return;
         try {
-            await createItem.mutateAsync({
-                name: trimmed,
-                category_id: matched?.id || null,
-                quantity: 1,
-                estimated_price: estimatedPrice ? Number(estimatedPrice.replace(/\./g, '')) : null,
-                priority,
-            });
+            await createItem.mutateAsync(toPayload(name, details));
             setName('');
-            setCategoryInput('');
-            setEstimatedPrice('');
-            setPriority('normal');
-        } catch (err) {
-            setFormError(err instanceof Error ? err.message : 'No se pudo añadir la necesidad.');
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    const openPurchase = (item: ShoppingItem) => {
-        setPurchasing(item);
-        setPurchaseAccount(accounts?.[0]?.id || '');
-        setPurchaseAmount(item.estimated_price ? String(item.estimated_price) : '');
-        setPurchaseDate(todayIso());
-        setPurchaseError('');
-    };
-
-    const handlePurchase = async () => {
-        if (!purchasing) return;
-        if (!purchaseAccount) {
-            setPurchaseError('Elige la cuenta desde la que se registra la compra.');
-            return;
-        }
-
-        setPurchaseError('');
-        try {
-            await purchaseItem.mutateAsync({
-                id: purchasing.id,
-                data: {
-                    account_id: purchaseAccount,
-                    amount: purchaseAmount ? Number(purchaseAmount.replace(/\./g, '')) : undefined,
-                    date: purchaseDate,
-                },
-            });
-            setPurchasing(null);
-        } catch (err) {
-            setPurchaseError(err instanceof Error ? err.message : 'No se pudo registrar la compra.');
-        }
-    };
-
-    const handleDelete = async (id: string) => {
-        try {
-            await deleteItem.mutateAsync(id);
-        } catch (err) {
-            setFormError(err instanceof Error ? err.message : 'No se pudo eliminar la necesidad.');
+            // La categoría se conserva: lo normal es anotar varias cosas seguidas.
+            setDetails({ ...NO_DETAILS, category_id: details.category_id });
+            nameInput.current?.focus();
+        } catch {
+            // El error queda en la mutación y se muestra abajo.
         }
     };
 
     return (
-        <div className="space-y-8">
-            {/* Añadir rápido */}
-            <Card variant="elevated">
-                <div className="flex items-center space-x-3 mb-6">
-                    <div className="p-2 bg-blue-500/10 rounded-xl">
-                        <ShoppingCart size={20} className="text-blue-600" />
-                    </div>
-                    <div>
-                        <Typography variant="h3">¿Qué falta en casa?</Typography>
-                        <Typography variant="muted">Añade lo que quieres comprar y organízalo por categoría.</Typography>
-                    </div>
+        <form onSubmit={add} className="space-y-4 rounded-2xl border border-foreground/10 bg-card p-3">
+            <div className="flex gap-2">
+                <input
+                    ref={nameInput}
+                    aria-label="Qué falta"
+                    value={name}
+                    onChange={event => setName(event.target.value)}
+                    placeholder="¿Qué falta en casa?"
+                    maxLength={80}
+                    enterKeyHint="done"
+                    autoComplete="off"
+                    className="min-h-12 min-w-0 flex-1 rounded-xl bg-transparent px-3 text-base outline-none placeholder:text-muted-foreground"
+                />
+                <button type="button" aria-label="Más detalles" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)} className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl hover:bg-muted ${showDetails ? 'bg-muted text-primary' : 'text-muted-foreground'}`}>
+                    <SlidersHorizontal size={18} />
+                </button>
+                <Button type="submit" aria-label="Añadir a la lista" disabled={!name.trim() || createItem.isPending} className="h-12 shrink-0 !px-4">
+                    <Plus size={20} /> <span className="ml-1 hidden sm:inline">Añadir</span>
+                </Button>
+            </div>
+            {showDetails && <div className="space-y-4 px-1 pb-1"><DetailFields details={details} onChange={setDetails} /></div>}
+            {createItem.error && <p role="alert" className="px-1 text-sm text-rose-500">No se pudo añadir: {createItem.error.message}</p>}
+        </form>
+    );
+}
+
+function EditItem({ scope, item, onClose }: { scope: Scope; item: ShoppingItem; onClose: () => void }) {
+    const { updateItem, deleteItem } = useShopping(scope);
+    const [name, setName] = useState(item.name);
+    const [details, setDetails] = useState<Details>({
+        category_id: item.category_id ?? '',
+        quantity: String(item.quantity || 1),
+        estimated_price: item.estimated_price ? String(item.estimated_price) : '',
+        priority: item.priority,
+    });
+    const isPending = updateItem.isPending || deleteItem.isPending;
+    const error = updateItem.error || deleteItem.error;
+
+    const save = (event: FormEvent) => {
+        event.preventDefault();
+        updateItem.mutateAsync({ id: item.id, data: toPayload(name, details) }).then(onClose, () => undefined);
+    };
+
+    return (
+        <Modal title="Editar" onClose={onClose}>
+            <form onSubmit={save} className="space-y-4">
+                <InputField label="Nombre" aria-label="Nombre" value={name} onChange={event => setName(event.target.value)} maxLength={80} pattern=".*\S.*" required />
+                <DetailFields details={details} onChange={setDetails} />
+                {error && <p role="alert" className="text-sm text-rose-500">No se pudo guardar: {error.message}</p>}
+                <div className="flex gap-2">
+                    <Button type="button" variant="ghost" disabled={isPending} onClick={() => deleteItem.mutateAsync(item.id).then(onClose, () => undefined)}>
+                        <Trash2 size={16} className="mr-2" /> Quitar
+                    </Button>
+                    <Button type="submit" className="flex-1" disabled={isPending}>{isPending ? 'Guardando…' : 'Guardar'}</Button>
                 </div>
+            </form>
+        </Modal>
+    );
+}
 
-                <form onSubmit={handleAdd} className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div className="md:col-span-2">
-                            <InputField
-                                label="Necesidad"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder="Ej: Café molido"
-                                maxLength={80}
-                            />
-                        </div>
-                        <div>
-                            <InputField
-                                label="Categoría"
-                                value={categoryInput}
-                                onChange={(e) => setCategoryInput(e.target.value)}
-                                placeholder="Alimentación"
-                                list="shopping-categories"
-                            />
-                            <datalist id="shopping-categories">
-                                {expenseCategories.map((c) => (
-                                    <option key={c.id} value={c.name} />
-                                ))}
-                            </datalist>
-                        </div>
-                        <InputField
-                            label="Prioridad"
-                            as="select"
-                            value={priority}
-                            onChange={(e) => setPriority(e.target.value as ShoppingPriority)}
-                        >
-                            <option value="high">Alta</option>
-                            <option value="normal">Media</option>
-                            <option value="low">Baja</option>
-                        </InputField>
-                    </div>
+function BuyItem({ scope, item, onClose }: { scope: Scope; item: ShoppingItem; onClose: () => void }) {
+    const { purchaseItem, updateItem } = useShopping(scope);
+    const { accounts } = useAccounts();
+    const [amount, setAmount] = useState(item.estimated_price ? String(item.estimated_price) : '');
+    const [chosenAccount, setAccount] = useState('');
+    const [date, setDate] = useState(() => localDate());
+    const accountId = chosenAccount || accounts[0]?.id || '';
+    const isPending = purchaseItem.isPending || updateItem.isPending;
+    const error = purchaseItem.error || updateItem.error;
 
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                        <div className="md:col-span-1">
-                            <InputField
-                                label="Precio estimado"
-                                type="text"
-                                inputMode="numeric"
-                                value={estimatedPrice}
-                                onChange={(e) => setEstimatedPrice(e.target.value.replace(/\D/g, ''))}
-                                placeholder="0"
-                            />
-                        </div>
-                        <div className="md:col-span-3 flex items-end">
-                            <Button type="submit" variant="primary" disabled={isSaving} className="w-full md:w-auto">
-                                {isSaving ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Plus size={16} className="mr-2" />}
-                                Añadir a la lista
+    const buy = (event: FormEvent) => {
+        event.preventDefault();
+        purchaseItem.mutateAsync({
+            id: item.id,
+            // A mediodía: a medianoche UTC en Colombia aún es el día anterior.
+            data: { account_id: accountId, amount: Number(amount), date: `${date}T12:00:00Z` },
+        }).then(onClose, () => undefined);
+    };
+
+    return (
+        <Modal title={`Compraste ${item.name}`} description="Registra el gasto, o solo táchalo si ya está en una factura." onClose={onClose}>
+            <form onSubmit={buy} className="space-y-4">
+                <MoneyField label="Cuánto costó" value={amount} onValueChange={setAmount} min={0.01} required />
+                <SelectField label="Cuenta" aria-label="Cuenta" value={accountId} onChange={event => setAccount(event.target.value)} required>
+                    {!accounts.length && <option value="">No tienes cuentas</option>}
+                    {accounts.map((account: { id: string; name: string }) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                </SelectField>
+                <InputField label="Fecha" aria-label="Fecha" type="date" value={date} onChange={event => setDate(event.target.value)} required />
+                {error && <p role="alert" className="text-sm text-rose-500">No se pudo guardar: {error.message}</p>}
+                <Button type="submit" size="lg" className="w-full" disabled={isPending || !accountId}>
+                    <Wallet size={16} className="mr-2" /> {isPending ? 'Guardando…' : 'Registrar gasto'}
+                </Button>
+                <Button type="button" variant="ghost" className="w-full" disabled={isPending} onClick={() => updateItem.mutateAsync({ id: item.id, data: { status: 'purchased' } }).then(onClose, () => undefined)}>
+                    Solo tachar de la lista
+                </Button>
+            </form>
+        </Modal>
+    );
+}
+
+function PurchasedList({ scope }: { scope: Scope }) {
+    const { items, isLoading, error, createItem } = useShopping(scope, 'purchased');
+    const [added, setAdded] = useState<string[]>([]);
+
+    const again = async (item: ShoppingItem) => {
+        try {
+            await createItem.mutateAsync({
+                name: item.name,
+                category_id: item.category_id,
+                quantity: item.quantity,
+                estimated_price: item.estimated_price,
+                priority: 'normal',
+            });
+            setAdded(ids => [...ids, item.id]);
+        } catch {
+            // El error queda en la mutación y se muestra abajo.
+        }
+    };
+
+    if (isLoading) return <ListSkeleton />;
+    if (error) return <ListError>No se pudo cargar lo comprado. Revisa tu conexión y vuelve a entrar.</ListError>;
+    if (!items.length) return <EmptyState icon={Check} title="Todavía no has comprado nada de la lista">Lo que taches aparecerá aquí, para volver a pedirlo con un toque.</EmptyState>;
+
+    return (
+        <>
+            {createItem.error && <ListError>No se pudo añadir: {createItem.error.message}</ListError>}
+            <ul className="overflow-hidden rounded-2xl border border-foreground/10 bg-card">
+                {items.map(item => {
+                    const done = added.includes(item.id);
+                    return (
+                        <li key={item.id} className="flex items-center justify-between gap-3 border-b border-foreground/[0.07] p-3 pl-4 last:border-0">
+                            <div className="min-w-0">
+                                <p className="truncate font-semibold">{item.name}</p>
+                                {item.purchased_at && <p className="text-sm text-muted-foreground">{formatDay(localDate(new Date(item.purchased_at)))}</p>}
+                            </div>
+                            <Button size="sm" variant="secondary" className="min-h-11 shrink-0" disabled={done || createItem.isPending} onClick={() => again(item)} aria-label={`Volver a pedir ${item.name}`}>
+                                {done ? <Check size={14} className="mr-1.5" /> : <RotateCcw size={14} className="mr-1.5" />}
+                                {done ? 'En la lista' : 'Volver a pedir'}
                             </Button>
-                        </div>
-                    </div>
-
-                    {formError && (
-                        <Typography variant="muted" className="text-rose-500">{formError}</Typography>
-                    )}
-                </form>
-            </Card>
-
-            {/* Errores de conexión (el backend puede no estar disponible todavía) */}
-            {error && (
-                <div className="rounded-2xl border border-amber-500/20 bg-amber-50 dark:bg-amber-900/10 p-4 flex items-start gap-3">
-                    <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
-                    <div>
-                        <Typography variant="body" className="font-bold text-amber-800 dark:text-amber-200">
-                            No se pudo cargar la lista de necesidades
-                        </Typography>
-                        <Typography variant="muted" className="text-amber-700/80 dark:text-amber-300/70">
-                            El servicio de compras no respondió. Inténtalo de nuevo en un momento.
-                        </Typography>
-                    </div>
-                </div>
-            )}
-
-            {/* Lista agrupada por categoría */}
-            <Card variant="elevated">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                    <div className="flex items-center space-x-3">
-                        <div className="p-2 bg-emerald-500/10 rounded-xl">
-                            <ShoppingCart size={20} className="text-emerald-600" />
-                        </div>
-                        <div>
-                            <Typography variant="h3">Pendientes</Typography>
-                            <Typography variant="muted">
-                                {isLoading
-                                    ? 'Cargando...'
-                                    : `${items.length} ${items.length === 1 ? 'necesidad' : 'necesidades'} · ${formatCurrency(totalEstimated)} estimados`}
-                            </Typography>
-                        </div>
-                    </div>
-                </div>
-
-                {items.length === 0 && !isLoading && (
-                    <div className="py-10 text-center">
-                        <div className="mx-auto h-14 w-14 rounded-2xl bg-foreground/[0.04] flex items-center justify-center text-foreground/20 mb-4">
-                            <ShoppingCart size={26} />
-                        </div>
-                        <Typography variant="body" className="font-bold text-foreground/70">
-                            Todavía no hay nada en la lista
-                        </Typography>
-                        <Typography variant="muted" className="text-foreground/40">
-                            Añade arriba lo que la familia quiere comprar.
-                        </Typography>
-                    </div>
-                )}
-
-                <div className="space-y-8">
-                    {grouped.map(([groupKey, groupItems]) => (
-                        <div key={groupKey} className="space-y-3">
-                            <div className="flex items-center gap-2">
-                                <Typography variant="small" className="text-muted-foreground">
-                                    {categoryName(groupKey === 'sin-categoria' ? null : groupKey)}
-                                </Typography>
-                                <span className="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[10px] font-black text-muted-foreground">
-                                    {groupItems.length}
-                                </span>
-                            </div>
-
-                            <div className="space-y-2">
-                                {groupItems.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-foreground/[0.05] bg-foreground/[0.02] hover:border-foreground/10 transition-colors"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <Typography variant="body" className="font-bold text-foreground">
-                                                        {item.name}
-                                                    </Typography>
-                                                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.normal}`}>
-                                                        {PRIORITY_LABELS[item.priority] || PRIORITY_LABELS.normal}
-                                                    </span>
-                                                </div>
-                                                <Typography variant="muted" className="text-foreground/50 mt-0.5">
-                                                    {Number(item.quantity || 1)} {Number(item.quantity || 1) === 1 ? 'unidad' : 'unidades'}
-                                                    {item.estimated_price ? ` · ${formatCurrency(item.estimated_price)}` : ''}
-                                                </Typography>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-1 shrink-0">
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => openPurchase(item)}
-                                                className="text-emerald-600 hover:bg-emerald-500/10"
-                                            >
-                                                <Check size={16} className="mr-1" />
-                                                <span className="hidden sm:inline">Marcar comprado</span>
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => handleDelete(item.id)}
-                                                className="text-rose-500 hover:bg-rose-500/10 p-2"
-                                                aria-label={`Eliminar ${item.name}`}
-                                            >
-                                                <Trash2 size={16} />
-                                            </Button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </Card>
-
-            {/* Confirmar compra */}
-            {purchasing && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" onClick={() => setPurchasing(null)} />
-
-                    <Card variant="glass" className="relative w-full max-w-md p-8 rounded-3xl">
-                        <div className="flex items-start gap-4 mb-6">
-                            <div className="h-12 w-12 shrink-0 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center border border-emerald-500/20">
-                                <Check size={22} />
-                            </div>
-                            <div className="space-y-1">
-                                <Typography variant="h3">Marcar como comprado</Typography>
-                                <Typography variant="muted" className="text-foreground/60">
-                                    Se creará el movimiento en la cuenta que elijas.
-                                </Typography>
-                            </div>
-                        </div>
-
-                        <div className="space-y-4">
-                            <InputField
-                                label="Cuenta"
-                                as="select"
-                                value={purchaseAccount}
-                                onChange={(e) => setPurchaseAccount(e.target.value)}
-                            >
-                                <option value="">Selecciona una cuenta</option>
-                                {accounts?.map((a: any) => (
-                                    <option key={a.id} value={a.id}>{a.name}</option>
-                                ))}
-                            </InputField>
-
-                            <InputField
-                                label="Monto"
-                                type="text"
-                                inputMode="numeric"
-                                value={purchaseAmount}
-                                onChange={(e) => setPurchaseAmount(e.target.value.replace(/\D/g, ''))}
-                                placeholder="0"
-                            />
-
-                            <InputField
-                                label="Fecha"
-                                type="date"
-                                value={purchaseDate}
-                                onChange={(e) => setPurchaseDate(e.target.value)}
-                            />
-
-                            {(!accounts || accounts.length === 0) && (
-                                <Typography variant="muted" className="text-amber-600">
-                                    No tienes cuentas configuradas. Crea una para registrar la compra.
-                                </Typography>
-                            )}
-
-                            {purchaseError && (
-                                <Typography variant="muted" className="text-rose-500">{purchaseError}</Typography>
-                            )}
-                        </div>
-
-                        <div className="flex flex-col sm:flex-row gap-3 mt-8">
-                            <Button variant="ghost" className="flex-1" onClick={() => setPurchasing(null)}>
-                                Cancelar
-                            </Button>
-                            <Button
-                                variant="primary"
-                                className="flex-1"
-                                onClick={handlePurchase}
-                                disabled={purchaseItem.isPending}
-                            >
-                                {purchaseItem.isPending
-                                    ? <Loader2 size={16} className="mr-2 animate-spin" />
-                                    : <Wallet size={16} className="mr-2" />}
-                                Registrar compra
-                            </Button>
-                        </div>
-
-                        <Link href="/accounts/new" className="mt-4 inline-flex items-center text-xs font-bold text-blue-600 hover:text-blue-500">
-                            Crear una cuenta <ChevronRight size={12} className="ml-1" />
-                        </Link>
-                    </Card>
-                </div>
-            )}
-        </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </>
     );
 }

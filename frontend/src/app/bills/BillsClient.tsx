@@ -1,277 +1,221 @@
 "use client";
 
-import { useState } from "react";
-import {
-    CalendarClock,
-    Plus,
-    Trash2,
-    AlertTriangle,
-    CheckCircle2,
-    Home,
-    Loader2,
-    X,
-} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { CalendarClock, Pause, Play, Plus, Trash2, Wallet } from "lucide-react";
 import { useRecurringBills } from "@/hooks/useRecurringBills";
 import { useCategories } from "@/hooks/useCategories";
-import { RecurringBill } from "@/lib/api/recurringBills.api";
+import { useAccounts } from "@/hooks/useAccounts";
+import type { RecurringBill } from "@/lib/api/recurringBills.api";
 import { formatCurrency } from "@/utils/format";
+import { formatDay, localDate } from "@/utils/date";
 import { Button } from "@/components/ui/atoms/Button";
-import { Card } from "@/components/ui/molecules/Card";
-import { Typography } from "@/components/ui/atoms/Typography";
+import { InputField } from "@/components/ui/molecules/InputField";
+import { MoneyField } from "@/components/ui/molecules/MoneyField";
+import { Modal } from "@/components/ui/molecules/Modal";
 import { SelectField } from "@/components/ui/molecules/SelectField";
+import { EmptyState, ListError, ListSkeleton } from "@/components/ui/molecules/ListState";
 
-const CADENCE_LABELS: Record<string, string> = {
-    weekly: "Semanal",
-    biweekly: "Quincenal",
-    monthly: "Mensual",
-    quarterly: "Trimestral",
-    yearly: "Anual",
+const CADENCE_LABELS: Record<RecurringBill["cadence"], string> = {
+    weekly: "Cada semana",
+    biweekly: "Cada dos semanas",
+    monthly: "Cada mes",
+    quarterly: "Cada tres meses",
+    yearly: "Cada año",
 };
 
+type Dialog = { kind: "form"; bill?: RecurringBill } | { kind: "pay"; bill: RecurringBill } | null;
+
+function dueLabel(days: number | null) {
+    if (days === null || days === undefined) return "Sin fecha";
+    if (days < -1) return `Venció hace ${-days} días`;
+    if (days === -1) return "Venció ayer";
+    if (days === 0) return "Vence hoy";
+    if (days === 1) return "Vence mañana";
+    return `En ${days} días`;
+}
+
 export default function BillsClient({ creatorId }: { creatorId?: string }) {
-    const summary = useRecurringBills();
-    const { isLoading, createBill, deleteBill } = summary;
-    const belongs = (bill: { created_by?: string | null }) => !creatorId || bill.created_by === creatorId;
-    const bills = summary.bills.filter(belongs);
-    const dueNext7Days = summary.dueNext7Days.filter(belongs);
-    const overdue = summary.overdue.filter(belongs);
-    const totalMonthly = creatorId
-        ? bills.filter(bill => bill.is_active).reduce((total, bill) => total + bill.monthly_equivalent, 0)
-        : summary.totalMonthly;
-    const { categories } = useCategories();
-    const [showForm, setShowForm] = useState(false);
+    const { bills: allBills, isLoading, error } = useRecurringBills();
+    const [dialog, setDialog] = useState<Dialog>(null);
+    const close = () => setDialog(null);
 
-    const [name, setName] = useState("");
-    const [amount, setAmount] = useState("");
-    const [cadence, setCadence] = useState("monthly");
-    const [dayOfMonth, setDayOfMonth] = useState("1");
-    const [categoryId, setCategoryId] = useState("");
+    const bills = allBills.filter(bill => !creatorId || bill.created_by === creatorId);
+    const active = bills.filter(bill => bill.is_active);
+    const monthly = active.reduce((total, bill) => total + bill.monthly_equivalent, 0);
+    const overdue = active.filter(bill => bill.is_overdue);
+    const week = active.filter(bill => !bill.is_overdue && bill.days_until_due !== null && bill.days_until_due <= 7);
+    const later = active.filter(bill => !overdue.includes(bill) && !week.includes(bill));
+    const pending = [...overdue, ...week];
+    const groups = [
+        { title: "Vencidos", bills: overdue },
+        { title: "Próximos 7 días", bills: week },
+        { title: "Más adelante", bills: later },
+        { title: "Pausados", bills: bills.filter(bill => !bill.is_active) },
+    ].filter(group => group.bills.length > 0);
 
-    const expenseCategories = categories.filter((c: any) => c.type === "expense");
-
-    const handleCreate = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!name.trim() || !amount) return;
-
-        await createBill.mutateAsync({
-            name: name.trim(),
-            amount: Number(amount),
-            cadence: cadence as RecurringBill["cadence"],
-            day_of_month: Number(dayOfMonth) || 1,
-            category_id: categoryId || null,
-        });
-
-        setName("");
-        setAmount("");
-        setCategoryId("");
-        setShowForm(false);
-    };
-
-    const daysLabel = (bill: RecurringBill) => {
-        if (bill.days_until_due === null || bill.days_until_due === undefined) return "";
-        if (bill.days_until_due < 0) return `Vencido hace ${Math.abs(bill.days_until_due)} días`;
-        if (bill.days_until_due === 0) return "Vence hoy";
-        if (bill.days_until_due === 1) return "Vence mañana";
-        return `Vence en ${bill.days_until_due} días`;
-    };
+    if (isLoading) return <ListSkeleton />;
+    if (error) return <ListError>No se pudieron cargar los pagos fijos. Revisa tu conexión y vuelve a entrar.</ListError>;
 
     return (
-        <div className="space-y-6">
-            {/* Resumen */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Card className="p-5">
-                    <div className="flex items-center gap-2 mb-1">
-                        <Home size={15} className="text-blue-500" />
-                        <Typography variant="small" className="font-black uppercase tracking-widest text-[10px] opacity-50">
-                            Costo mensual del hogar
-                        </Typography>
-                    </div>
-                    <Typography variant="h2" className="font-black">{formatCurrency(totalMonthly)}</Typography>
-                    <Typography variant="small" className="text-muted-foreground mt-1">
-                        Suma de todos los compromisos activos, normalizados a mes.
-                    </Typography>
-                </Card>
-
-                <Card className="p-5">
-                    <div className="flex items-center gap-2 mb-1">
-                        <CalendarClock size={15} className="text-amber-500" />
-                        <Typography variant="small" className="font-black uppercase tracking-widest text-[10px] opacity-50">
-                            Próximos 7 días
-                        </Typography>
-                    </div>
-                    <Typography variant="h2" className="font-black">{dueNext7Days.length}</Typography>
-                    <Typography variant="small" className="text-muted-foreground mt-1">
-                        {dueNext7Days.length
-                            ? dueNext7Days.map((b) => b.name).join(", ")
-                            : "Nada vence esta semana."}
-                    </Typography>
-                </Card>
-
-                <Card className="p-5">
-                    <div className="flex items-center gap-2 mb-1">
-                        <AlertTriangle size={15} className="text-rose-500" />
-                        <Typography variant="small" className="font-black uppercase tracking-widest text-[10px] opacity-50">
-                            Vencidos
-                        </Typography>
-                    </div>
-                    <Typography variant="h2" className="font-black">{overdue.length}</Typography>
-                    <Typography variant="small" className="text-muted-foreground mt-1">
-                        {overdue.length ? "Revísalos para actualizar la fecha." : "Todo al día."}
-                    </Typography>
-                </Card>
+        <section aria-label="Pagos fijos" className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-foreground/10 bg-card p-5">
+                <div>
+                    <p className="text-sm text-muted-foreground">Tus pagos fijos cuestan al mes</p>
+                    <p className="text-3xl font-black tabular-nums tracking-tight">{formatCurrency(monthly)}</p>
+                    <p className={`mt-1 text-sm ${overdue.length ? "font-semibold text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>
+                        {pending.length
+                            ? `${formatCurrency(pending.reduce((total, bill) => total + bill.amount, 0))} por pagar ${overdue.length ? "entre vencidos y esta semana" : "esta semana"}`
+                            : "Nada por pagar esta semana"}
+                    </p>
+                </div>
+                <Button onClick={() => setDialog({ kind: "form" })} className="w-full sm:w-auto">
+                    <Plus size={16} className="mr-2" /> Agregar pago
+                </Button>
             </div>
 
-            {/* Formulario */}
-            {showForm ? (
-                <Card className="p-5">
-                    <form onSubmit={handleCreate} className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <Typography variant="h3" className="font-black">Nuevo compromiso del hogar</Typography>
-                            <button type="button" onClick={() => setShowForm(false)} className="opacity-50 hover:opacity-100 cursor-pointer">
-                                <X size={18} />
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <label className="block">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Nombre</span>
-                                <input
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    placeholder="Arriendo, luz, seguro..."
-                                    required
-                                    className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm"
-                                />
-                            </label>
-                            <label className="block">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Valor</span>
-                                <input
-                                    type="number"
-                                    value={amount}
-                                    onChange={(e) => setAmount(e.target.value)}
-                                    required
-                                    min="0"
-                                    className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm"
-                                />
-                            </label>
-                            <SelectField
-                                label="Frecuencia"
-                                value={cadence}
-                                onChange={(e) => setCadence(e.target.value)}
-                            >
-                                {Object.entries(CADENCE_LABELS).map(([value, label]) => (
-                                    <option key={value} value={value}>{label}</option>
-                                ))}
-                            </SelectField>
-                            <label className="block">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Día de cobro</span>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="31"
-                                    value={dayOfMonth}
-                                    onChange={(e) => setDayOfMonth(e.target.value)}
-                                    className="mt-1 w-full rounded-xl border border-foreground/10 bg-background px-3 py-2 text-sm"
-                                />
-                            </label>
-                            <SelectField
-                                label="Categoría"
-                                value={categoryId}
-                                onChange={(e) => setCategoryId(e.target.value)}
-                                wrapperClassName="sm:col-span-2"
-                            >
-                                <option value="">Sin categoría</option>
-                                {expenseCategories.map((c: any) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </SelectField>
-                        </div>
-
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancelar</Button>
-                            <Button type="submit" disabled={createBill.isPending} className="gap-2">
-                                {createBill.isPending && <Loader2 size={16} className="animate-spin" />}
-                                Guardar
-                            </Button>
-                        </div>
-                    </form>
-                </Card>
-            ) : (
-                <Button onClick={() => setShowForm(true)} className="gap-2">
-                    <Plus size={16} /> Agregar compromiso del hogar
-                </Button>
+            {bills.length === 0 && (
+                <EmptyState icon={CalendarClock} title="Aún no tienes pagos fijos">
+                    Agrega el arriendo, los servicios o las suscripciones y te diremos qué vence y cuánto suma cada mes.
+                </EmptyState>
             )}
 
-            {/* Lista */}
-            <Card className="overflow-hidden">
-                {isLoading ? (
-                    <div className="p-10 flex justify-center">
-                        <Loader2 size={20} className="animate-spin opacity-40" />
-                    </div>
-                ) : bills.length === 0 ? (
-                    <div className="p-12 text-center space-y-2">
-                        <CheckCircle2 size={28} className="mx-auto opacity-30" />
-                        <Typography variant="body" className="font-bold">Sin compromisos del hogar</Typography>
-                        <Typography variant="small" className="text-muted-foreground">
-                            Registra el arriendo, los servicios y los seguros para ver el costo real del mes.
-                        </Typography>
-                    </div>
-                ) : (
-                    <ul className="divide-y divide-foreground/5">
-                        {bills.map((bill) => (
-                            <li key={bill.id} className="flex items-center justify-between gap-4 p-4">
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <span className={`font-bold ${bill.is_active ? "" : "opacity-40 line-through"}`}>
-                                            {bill.name}
+            {groups.map(group => (
+                <div key={group.title} className="space-y-2">
+                    <h2 className="px-1 text-sm font-bold text-muted-foreground">{group.title}</h2>
+                    <ul className="space-y-2">
+                        {group.bills.map(bill => (
+                            <li key={bill.id} className={`flex items-center gap-2 rounded-2xl border bg-card p-2 pl-4 ${bill.is_overdue && bill.is_active ? "border-rose-500/40" : "border-foreground/10"} ${bill.is_active ? "" : "opacity-70"}`}>
+                                <button type="button" onClick={() => setDialog({ kind: "form", bill })} aria-label={`Editar ${bill.name}`} className="flex min-w-0 flex-1 items-center justify-between gap-3 py-2 text-left">
+                                    <span className="min-w-0">
+                                        <span className="block truncate font-bold">{bill.name}</span>
+                                        <span className="block text-sm text-muted-foreground">
+                                            {bill.is_active && (
+                                                <span className={bill.is_overdue ? "font-semibold text-rose-600 dark:text-rose-400" : ""}>
+                                                    {dueLabel(bill.days_until_due)} ·{" "}
+                                                </span>
+                                            )}
+                                            {CADENCE_LABELS[bill.cadence]}
                                         </span>
-                                        {bill.is_overdue && (
-                                            <span className="rounded-full bg-rose-50 border border-rose-100 px-2 py-0.5 text-[9px] font-black uppercase text-rose-700 dark:bg-rose-900/20 dark:text-rose-300 dark:border-rose-500/20">
-                                                Vencido
-                                            </span>
-                                        )}
-                                        {!bill.is_active && (
-                                            <span className="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[9px] font-black uppercase opacity-60">
-                                                Inactivo
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                        <span className="text-[11px] opacity-60">{CADENCE_LABELS[bill.cadence]}</span>
-                                        {bill.category_name && (
-                                            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[9px] font-bold text-blue-600 dark:text-blue-400">
-                                                {bill.category_name}
-                                            </span>
-                                        )}
-                                        {bill.days_until_due !== null && (
-                                            <span className={`text-[11px] font-bold ${bill.is_overdue ? "text-rose-500" : "opacity-60"}`}>
-                                                {daysLabel(bill)}
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="text-right whitespace-nowrap">
-                                    <div className="font-black">{formatCurrency(bill.amount)}</div>
-                                    {bill.monthly_equivalent !== bill.amount && (
-                                        <div className="text-[10px] opacity-50">
-                                            ≈ {formatCurrency(bill.monthly_equivalent)}/mes
-                                        </div>
-                                    )}
-                                </div>
-
-                                <button
-                                    onClick={() => deleteBill.mutate(bill.id)}
-                                    className="opacity-30 hover:opacity-100 hover:text-rose-500 transition-opacity cursor-pointer"
-                                    aria-label={`Eliminar ${bill.name}`}
-                                >
-                                    <Trash2 size={16} />
+                                    </span>
+                                    <span className="shrink-0 font-bold tabular-nums">{formatCurrency(bill.amount)}</span>
                                 </button>
+                                {bill.is_active && (
+                                    <Button size="sm" variant={bill.is_overdue ? "primary" : "secondary"} className="min-h-11 shrink-0" onClick={() => setDialog({ kind: "pay", bill })} aria-label={`Pagar ${bill.name}`}>
+                                        Pagar
+                                    </Button>
+                                )}
                             </li>
                         ))}
                     </ul>
+                </div>
+            ))}
+
+            {dialog?.kind === "form" && <BillForm bill={dialog.bill} onClose={close} />}
+            {dialog?.kind === "pay" && <PayForm bill={dialog.bill} onClose={close} />}
+        </section>
+    );
+}
+
+function BillForm({ bill, onClose }: { bill?: RecurringBill; onClose: () => void }) {
+    const { createBill, updateBill, deleteBill } = useRecurringBills();
+    const { categories } = useCategories();
+    const [name, setName] = useState(bill?.name ?? "");
+    const [amount, setAmount] = useState(bill ? String(bill.amount) : "");
+    const [cadence, setCadence] = useState<RecurringBill["cadence"]>(bill?.cadence ?? "monthly");
+    const [nextDate, setNextDate] = useState(bill?.next_due_date?.slice(0, 10) ?? localDate());
+    const [categoryId, setCategoryId] = useState(bill?.category_id ?? "");
+    const [confirming, setConfirming] = useState(false);
+    const isPending = createBill.isPending || updateBill.isPending || deleteBill.isPending;
+    const error = createBill.error || updateBill.error || deleteBill.error;
+
+    // El error queda en la mutación y se muestra en el formulario.
+    const run = (action: Promise<unknown>) => action.then(onClose, () => undefined);
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        const data = {
+            name: name.trim(),
+            amount: Number(amount),
+            cadence,
+            next_due_date: nextDate,
+            day_of_month: Number(nextDate.slice(8, 10)),
+            category_id: categoryId || null,
+        };
+        run(bill ? updateBill.mutateAsync({ id: bill.id, data }) : createBill.mutateAsync(data));
+    };
+
+    return (
+        <Modal title={bill ? "Editar pago fijo" : "Nuevo pago fijo"} onClose={onClose}>
+            <form onSubmit={submit} className="space-y-4">
+                <InputField label="Nombre" aria-label="Nombre" value={name} onChange={event => setName(event.target.value)} placeholder="Arriendo, luz, internet…" maxLength={80} pattern=".*\S.*" required />
+                <MoneyField label="Valor" value={amount} onValueChange={setAmount} min={0.01} required />
+                <div className="grid grid-cols-2 gap-3">
+                    <SelectField label="Se paga" aria-label="Se paga" value={cadence} onChange={event => setCadence(event.target.value as RecurringBill["cadence"])}>
+                        {Object.entries(CADENCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </SelectField>
+                    <InputField label="Próximo cobro" aria-label="Próximo cobro" type="date" value={nextDate} onChange={event => setNextDate(event.target.value)} required />
+                </div>
+                <SelectField label="Categoría" aria-label="Categoría" value={categoryId} onChange={event => setCategoryId(event.target.value)}>
+                    <option value="">Sin categoría</option>
+                    {categories.filter((category: { type: string }) => category.type === "expense").map((category: { id: string; name: string }) => (
+                        <option key={category.id} value={category.id}>{category.name}</option>
+                    ))}
+                </SelectField>
+
+                {error && <p role="alert" className="text-sm text-rose-500">No se pudo guardar: {error.message}</p>}
+
+                <Button type="submit" size="lg" className="w-full" disabled={isPending}>{isPending ? "Guardando…" : "Guardar"}</Button>
+
+                {bill && (
+                    <div className="flex gap-2">
+                        <Button type="button" variant="ghost" className="flex-1" disabled={isPending} onClick={() => run(updateBill.mutateAsync({ id: bill.id, data: { is_active: !bill.is_active } }))}>
+                            {bill.is_active ? <Pause size={16} className="mr-2" /> : <Play size={16} className="mr-2" />}
+                            {bill.is_active ? "Pausar" : "Reactivar"}
+                        </Button>
+                        <Button type="button" variant={confirming ? "danger" : "ghost"} className="flex-1" disabled={isPending} onClick={() => confirming ? run(deleteBill.mutateAsync(bill.id)) : setConfirming(true)}>
+                            <Trash2 size={16} className="mr-2" /> {confirming ? "Sí, eliminar" : "Eliminar"}
+                        </Button>
+                    </div>
                 )}
-            </Card>
-        </div>
+            </form>
+        </Modal>
+    );
+}
+
+function PayForm({ bill, onClose }: { bill: RecurringBill; onClose: () => void }) {
+    const { payBill } = useRecurringBills();
+    const { accounts } = useAccounts();
+    const [amount, setAmount] = useState(String(bill.amount));
+    const [chosenAccount, setAccount] = useState("");
+    const [date, setDate] = useState(() => localDate());
+    const accountId = chosenAccount || accounts[0]?.id || "";
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        payBill.mutateAsync({
+            id: bill.id,
+            data: { account_id: accountId, amount: Number(amount), date, due_date: bill.next_due_date?.slice(0, 10) ?? null },
+        }).then(onClose, () => undefined);
+    };
+
+    return (
+        <Modal
+            title={`Pagar ${bill.name}`}
+            description={bill.next_due_date ? `Cobro del ${formatDay(bill.next_due_date)}. Se registra el gasto y se programa el siguiente.` : "Se registra el gasto y se programa el siguiente cobro."}
+            onClose={onClose}
+        >
+            <form onSubmit={submit} className="space-y-4">
+                <MoneyField label="Valor pagado" value={amount} onValueChange={setAmount} min={0.01} required />
+                <SelectField label="Cuenta" aria-label="Cuenta" value={accountId} onChange={event => setAccount(event.target.value)} required>
+                    {!accounts.length && <option value="">No tienes cuentas</option>}
+                    {accounts.map((account: { id: string; name: string }) => <option key={account.id} value={account.id}>{account.name}</option>)}
+                </SelectField>
+                <InputField label="Fecha del pago" aria-label="Fecha del pago" type="date" value={date} onChange={event => setDate(event.target.value)} required />
+                {payBill.error && <p role="alert" className="text-sm text-rose-500">{payBill.error.message}</p>}
+                <Button type="submit" size="lg" className="w-full" disabled={payBill.isPending || !accountId}>
+                    <Wallet size={16} className="mr-2" /> {payBill.isPending ? "Registrando…" : "Registrar pago"}
+                </Button>
+            </form>
+        </Modal>
     );
 }

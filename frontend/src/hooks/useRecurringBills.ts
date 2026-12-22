@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { recurringBillsApi, RecurringBill } from "@/lib/api/recurringBills.api";
+import { recurringBillsApi, RecurringBill, RecurringBillPayment } from "@/lib/api/recurringBills.api";
 
 export function useRecurringBills() {
     const queryClient = useQueryClient();
@@ -27,6 +27,16 @@ export function useRecurringBills() {
         },
     });
 
+    const payBill = useMutation({
+        mutationFn: ({ id, data }: { id: string; data: RecurringBillPayment }) => recurringBillsApi.payBill(id, data),
+        // También si falla: puede que otra persona ya lo haya pagado.
+        onSettled: () => {
+            for (const key of ["recurring-bills", "transactions", "accounts", "dashboard", "budgets", "insights"]) {
+                queryClient.invalidateQueries({ queryKey: [key] });
+            }
+        },
+    });
+
     const deleteBill = useMutation({
         mutationFn: (id: string) => recurringBillsApi.deleteBill(id),
         onSuccess: () => {
@@ -43,6 +53,7 @@ export function useRecurringBills() {
         error,
         createBill,
         updateBill,
+        payBill,
         deleteBill,
     };
 }

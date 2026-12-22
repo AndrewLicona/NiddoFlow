@@ -18,6 +18,14 @@ export interface RecurringBill {
     is_overdue: boolean;
 }
 
+export interface RecurringBillPayment {
+    account_id: string;
+    amount: number;
+    date: string;
+    /** El cobro que se ve en pantalla: evita pagar dos veces el mismo. */
+    due_date: string | null;
+}
+
 export interface RecurringBillsSummary {
     bills: RecurringBill[];
     total_monthly: number;
@@ -38,6 +46,13 @@ export const recurringBillsApi = {
     updateBill: async (id: string, data: Partial<RecurringBill>): Promise<RecurringBill> => {
         return fetchWithAuth(`/recurring-bills/${id}`, {
             method: "PATCH",
+            body: JSON.stringify(data),
+        });
+    },
+    /** Crea el gasto y mueve el compromiso a su siguiente fecha de cobro. */
+    payBill: async (id: string, data: RecurringBillPayment): Promise<{ next_due_date: string; transaction_id: string }> => {
+        return fetchWithAuth(`/recurring-bills/${id}/pay`, {
+            method: "POST",
             body: JSON.stringify(data),
         });
     },

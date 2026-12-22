@@ -5,6 +5,8 @@ import React, { useState } from 'react';
 import { uploadReceiptFile } from '@/utils/receipts';
 import { transactionsApi } from '@/lib/api/transactions.api';
 import { ReadReceipt } from './ReadReceipt';
+import { ExportDialog } from './ExportDialog';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 import { formatCurrency } from '@/utils/format';
 import { Typography } from '@/components/ui/atoms/Typography';
 import { Card } from '@/components/ui/molecules/Card';
@@ -74,7 +76,7 @@ interface Transaction {
 }
 
 const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds: string[]; movementId?: string }> = ({ scope, month, accountIds, movementId }) => {
-    const { transactions, deleteTransaction: deleteTxMutation, updateTransaction: updateTxMutation, exportTransactions, isLoading: txLoading } = useTransactions({ scope });
+    const { transactions, deleteTransaction: deleteTxMutation, updateTransaction: updateTxMutation, isLoading: txLoading } = useTransactions({ scope });
     const { categories, isLoading: catLoading } = useCategories();
     const { accounts, isLoading: accLoading } = useAccounts();
     const queryClient = useQueryClient();
@@ -97,18 +99,11 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
     const [isDeleting, setIsDeleting] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editData, setEditData] = useState<Partial<Transaction>>({});
-    const [displayAmount, setDisplayAmount] = useState('');
     const [isUpdating, setIsUpdating] = useState(false);
     const [filter, setFilter] = useState<'all' | 'income' | 'expense' | 'debts'>('all');
     const [debtSubFilter, setDebtSubFilter] = useState<'all' | 'income' | 'expense'>('all');
     const [uploadingReceipt, setUploadingReceipt] = useState(false);
-    const [isExporting, setIsExporting] = useState(false);
     const [showExportModal, setShowExportModal] = useState(false);
-    const [exportScope, setExportScope] = useState<'family' | 'personal'>('family');
-    const [exportRange, setExportRange] = useState({
-        start: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-        end: new Date().toISOString().split('T')[0]
-    });
     const [viewingReceipt, setViewingReceipt] = useState<string | null>(null);
     // El enlace caduca: se pide uno nuevo cada vez que se abre el comprobante.
     const openReceipt = useMutation({
@@ -161,15 +156,8 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
         }
     };
 
-    const formatNumber = (value: string) => {
-        const rawValue = value.replace(/\D/g, '');
-        if (!rawValue) return '';
-        return new Intl.NumberFormat('es-CO').format(parseInt(rawValue));
-    };
-
     const startEditing = (t: Transaction) => {
         setEditingId(t.id);
-        setDisplayAmount(formatNumber(t.amount.toString()));
         setEditData({
             description: t.description,
             amount: t.amount,
@@ -194,32 +182,6 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
             alert('Error al actualizar la transacción');
         } finally {
             setIsUpdating(false);
-        }
-    };
-
-    const handleExport = async () => {
-        setIsExporting(true);
-        try {
-            const res = await exportTransactions.mutateAsync({
-                scope: exportScope,
-                start_date: exportRange.start,
-                end_date: exportRange.end,
-            });
-
-            const blob = await res.blob();
-            const downloadUrl = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = downloadUrl;
-            a.download = `audit_${exportScope}_${exportRange.start}_to_${exportRange.end}.pdf`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setShowExportModal(false);
-        } catch (error) {
-            console.error(error);
-            alert('Error al generar la exportación');
-        } finally {
-            setIsExporting(false);
         }
     };
 
@@ -309,10 +271,12 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                         onClick={() => setShowExportModal(true)}
                     >
                         <Download size={14} className="mr-2" />
-                        Exportar PDF
+                        Exportar
                     </Button>
                 </div>
             </div>
+
+            {showExportModal && <ExportDialog onClose={() => setShowExportModal(false)} />}
 
             {filter === 'debts' && (
                 <div className="flex p-1 bg-foreground/[0.02] rounded-xl border border-foreground/[0.03] w-fit mx-auto md:mx-0 animate-in fade-in slide-in-from-left-2 duration-300">
@@ -437,16 +401,10 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                                                                         onChange={e => setEditData({ ...editData, description: e.target.value })}
                                                                     />
                                                                 </div>
-                                                                <InputField
+                                                                <MoneyField
                                                                     label="Monto"
-                                                                    type="text"
-                                                                    value={displayAmount}
-                                                                    onChange={e => {
-                                                                        const formatted = formatNumber(e.target.value);
-                                                                        setDisplayAmount(formatted);
-                                                                        const numeric = parseInt(formatted.replace(/\./g, '')) || 0;
-                                                                        setEditData({ ...editData, amount: numeric });
-                                                                    }}
+                                                                    defaultValue={t.amount}
+                                                                    onValueChange={value => setEditData({ ...editData, amount: Number(value) })}
                                                                 />
                                                                 <InputField
                                                                     label="Tipo"
@@ -640,66 +598,6 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
                             </ul>
                         </div>
                     ))}
-                    {/* Export Modal */}
-                    {showExportModal && (
-                        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-                            <Card variant="elevated" className="w-full max-w-md animate-in fade-in zoom-in duration-300 overflow-visible">
-                                <div className="flex justify-between items-center mb-6">
-                                    <Typography variant="h3" className="font-black">Exportar Auditoría</Typography>
-                                    <Button variant="ghost" size="sm" onClick={() => setShowExportModal(false)} className="p-0 h-8 w-8">
-                                        <X size={20} />
-                                    </Button>
-                                </div>
-
-                                <div className="space-y-6">
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-foreground/40">Alcance</label>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <Button
-                                                variant={exportScope === 'family' ? 'primary' : 'outline'}
-                                                onClick={() => setExportScope('family')}
-                                                className="text-[10px] font-black uppercase h-12"
-                                            >
-                                                Familiar (Todo)
-                                            </Button>
-                                            <Button
-                                                variant={exportScope === 'personal' ? 'primary' : 'outline'}
-                                                onClick={() => setExportScope('personal')}
-                                                className="text-[10px] font-black uppercase h-12"
-                                            >
-                                                Personal (Mío)
-                                            </Button>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <InputField
-                                            label="Desde"
-                                            type="date"
-                                            value={exportRange.start}
-                                            onChange={e => setExportRange({ ...exportRange, start: e.target.value })}
-                                        />
-                                        <InputField
-                                            label="Hasta"
-                                            type="date"
-                                            value={exportRange.end}
-                                            onChange={e => setExportRange({ ...exportRange, end: e.target.value })}
-                                        />
-                                    </div>
-
-                                    <Button
-                                        className="w-full h-14 font-black uppercase tracking-widest text-xs shadow-xl shadow-blue-500/20"
-                                        onClick={handleExport}
-                                        isLoading={isExporting}
-                                    >
-                                        <Download size={18} className="mr-2" />
-                                        Descargar PDF
-                                    </Button>
-                                </div>
-                            </Card>
-                        </div>
-                    )}
-
                     {/* Receipt Modal */}
                     {viewingReceipt && (
                         <div className="fixed inset-0 bg-background/90 backdrop-blur-xl z-[101] flex items-center justify-center p-4 md:p-10">

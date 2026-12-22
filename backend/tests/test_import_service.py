@@ -48,9 +48,10 @@ class FakeRepository:
     async def get_existing_movements(self, family_id, since_date):
         return self.existing
 
-    async def insert_transaction(self, data):
-        self.inserted.append(data)
-        return {"id": f"new-{len(self.inserted)}"}
+    async def insert_transactions(self, rows):
+        first = len(self.inserted) + 1
+        self.inserted.extend(rows)
+        return [f"new-{first + index}" for index in range(len(rows))]
 
     async def get_transaction_by_id(self, tx_id):
         return None

@@ -112,6 +112,7 @@ class ShoppingService(BaseService):
             if status not in STATUSES:
                 raise Exception("El estado debe ser pending, purchased o skipped")
             payload["status"] = status
+            payload["purchased_at"] = datetime.utcnow().isoformat() if status == 'purchased' else None
         if 'notes' in updates:
             payload["notes"] = updates.get('notes')
 

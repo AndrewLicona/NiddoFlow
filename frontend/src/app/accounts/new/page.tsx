@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/molecules/PageHeader';
 import { Card } from '@/components/ui/molecules/Card';
 import { Button } from '@/components/ui/atoms/Button';
 import { InputField } from '@/components/ui/molecules/InputField';
+import { MoneyField } from '@/components/ui/molecules/MoneyField';
 
 export default async function NewAccountPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
     const supabase = await createClient()
@@ -16,7 +17,7 @@ export default async function NewAccountPage({ searchParams }: { searchParams: P
     const isCard = (await searchParams).kind === 'credit_card'
 
     return (
-        <main className="max-w-2xl mx-auto p-4 md:p-8">
+        <main className="max-w-2xl mx-auto p-4 md:p-8 pb-44">
             <PageHeader
                 title={isCard ? 'Nueva tarjeta de crédito' : 'Nueva Cuenta'}
                 description={isCard ? 'Configura el cupo y los días de corte y pago de tu tarjeta.' : 'Crea una cuenta para registrar tus movimientos (Ej. Efectivo, Banco, Ahorros).'}
@@ -50,23 +51,16 @@ export default async function NewAccountPage({ searchParams }: { searchParams: P
                         </div>
 
                         {isCard ? <>
-                            <InputField label="Cupo total" name="credit_limit" type="number" step="0.01" min="0.01" required />
+                            <MoneyField label="Cupo total" name="credit_limit" min={0.01} required />
                             <InputField label="Día de corte" name="statement_day" type="number" min="1" max="31" required />
                             <InputField label="Día límite de pago" name="payment_day" type="number" min="1" max="31" required />
-                            <InputField label="Deuda actual al agregar la tarjeta" name="opening_debt" type="number" min="0" step="0.01" defaultValue="0" />
+                            <MoneyField label="Deuda actual" name="opening_debt" hint="Lo que ya debes hoy. Déjalo vacío si no debes nada." />
                         </> : <div className="md:col-span-1">
-                            <InputField
-                                label="Saldo Inicial"
-                                name="balance"
-                                type="number"
-                                step="0.01"
-                                defaultValue="0.00"
-                                placeholder="0.00"
-                            />
+                            <MoneyField label="Saldo inicial" name="balance" allowNegative hint="El dinero que tiene hoy la cuenta." />
                         </div>}
                     </div>
 
-                    <div className="flex justify-end space-x-3 pt-6 border-t border-gray-100">
+                    <div className="flex justify-end space-x-3 pt-6 border-t border-foreground/10">
                         <Link href="/accounts">
                             <Button variant="ghost" type="button">
                                 Cancelar

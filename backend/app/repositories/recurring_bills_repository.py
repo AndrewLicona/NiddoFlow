@@ -34,6 +34,25 @@ class RecurringBillsRepository(BaseRepository):
             .eq("id", bill_id).eq("family_id", family_id).execute()
         return res
 
+    async def move_due_date(self, bill_id: str, family_id: str, current: Optional[str], new: Optional[str]) -> bool:
+        """Cambia el próximo cobro solo si sigue siendo ``current``.
+
+        Así dos pagos a la vez (doble toque, dos personas) no se registran dos veces.
+        """
+        query = self.db.table("recurring_bills").update({"next_due_date": new}) \
+            .eq("id", bill_id).eq("family_id", family_id)
+        query = query.eq("next_due_date", current) if current else query.is_("next_due_date", "null")
+        return bool(query.execute().data)
+
+    async def get_account(self, account_id: str, family_id: str) -> Optional[dict]:
+        res = self.db.table("accounts").select("id, user_id") \
+            .eq("id", account_id).eq("family_id", family_id).limit(1).execute()
+        return res.data[0] if res.data else None
+
+    async def insert_transaction(self, data: dict) -> Optional[dict]:
+        res = self.db.table("transactions").insert(data).execute()
+        return res.data[0] if res.data else None
+
     async def delete_bill(self, bill_id: str, family_id: str):
         return self.db.table("recurring_bills").delete() \
             .eq("id", bill_id).eq("family_id", family_id).execute()

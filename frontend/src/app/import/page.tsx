@@ -7,10 +7,10 @@ export const metadata = {
 
 export default function ImportPage() {
     return (
-        <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-8 pb-32">
+        <main className="max-w-4xl mx-auto p-4 md:p-8 space-y-6 pb-32">
             <PageHeader
                 title="Importar movimientos"
-                description="Sube el extracto de tu banco y registra los movimientos de un solo golpe."
+                description="Pasa los movimientos de tu banco a NiddoFlow sin escribirlos uno por uno."
                 backHref="/transactions"
             />
 
