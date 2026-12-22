@@ -4,8 +4,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Escalas de color sobrias. Reemplazan las de Tailwind para que todas las
- * clases existentes (`bg-blue-600`, `text-emerald-500`...) usen esta gama.
+ * Escalas de color: neutros sin tinte y acentos vivos. Reemplazan las de
+ * Tailwind para que todas las clases existentes (`bg-blue-600`,
+ * `text-emerald-500`...) usen esta gama.
  */
 @theme {
   /* Neutros */
@@ -32,59 +33,59 @@
   --color-gray-900: var(--color-slate-900);
   --color-gray-950: var(--color-slate-950);
 
-  /* Acento: acero */
-  --color-blue-50: #F3F4F6;
-  --color-blue-100: #E5E7EA;
-  --color-blue-200: #CFD3D8;
-  --color-blue-300: #B1B8C1;
-  --color-blue-400: #98A2AE;
-  --color-blue-500: #76808D;
-  --color-blue-600: #5F6977;
-  --color-blue-700: #4B535E;
-  --color-blue-800: #3A4049;
-  --color-blue-900: #2B3037;
-  --color-blue-950: #1B1F24;
+  /* Acento: azul */
+  --color-blue-50: #EFF5FF;
+  --color-blue-100: #DBE8FE;
+  --color-blue-200: #BFD6FE;
+  --color-blue-300: #93BBFD;
+  --color-blue-400: #609AFA;
+  --color-blue-500: #3B7DF6;
+  --color-blue-600: #2563EB;
+  --color-blue-700: #1D4FD7;
+  --color-blue-800: #1E40AF;
+  --color-blue-900: #1E3A8A;
+  --color-blue-950: #0F1D40;
 
-  /* Positivo: salvia */
-  --color-emerald-50: #F1F5F2;
-  --color-emerald-100: #E0E9E3;
-  --color-emerald-200: #C3D4C9;
-  --color-emerald-300: #A3BDAC;
-  --color-emerald-400: #86A892;
-  --color-emerald-500: #648A73;
-  --color-emerald-600: #4C715B;
-  --color-emerald-700: #3D5B49;
-  --color-emerald-800: #31493B;
-  --color-emerald-900: #24362B;
-  --color-emerald-950: #16221B;
+  /* Positivo: esmeralda */
+  --color-emerald-50: #ECFDF5;
+  --color-emerald-100: #D1FAE5;
+  --color-emerald-200: #A7F3D0;
+  --color-emerald-300: #6EE7B7;
+  --color-emerald-400: #34D399;
+  --color-emerald-500: #10B981;
+  --color-emerald-600: #047F5B;
+  --color-emerald-700: #046B4E;
+  --color-emerald-800: #07563F;
+  --color-emerald-900: #064536;
+  --color-emerald-950: #03261D;
 
-  /* Negativo: arcilla */
-  --color-rose-50: #F8F2F2;
-  --color-rose-100: #F0E2E2;
-  --color-rose-200: #E0C6C6;
-  --color-rose-300: #CFA5A5;
-  --color-rose-400: #C48F8F;
-  --color-rose-500: #A86B6B;
-  --color-rose-600: #8F5252;
-  --color-rose-700: #744242;
-  --color-rose-800: #5C3535;
-  --color-rose-900: #432727;
-  --color-rose-950: #2A1818;
+  /* Negativo: carmín */
+  --color-rose-50: #FFF1F3;
+  --color-rose-100: #FFE1E6;
+  --color-rose-200: #FEC9D2;
+  --color-rose-300: #FDA4B4;
+  --color-rose-400: #FB7189;
+  --color-rose-500: #E93A58;
+  --color-rose-600: #D92949;
+  --color-rose-700: #B81D3C;
+  --color-rose-800: #991B37;
+  --color-rose-900: #7F1B34;
+  --color-rose-950: #3A0A18;
 
-  /* Aviso: arena */
-  --color-amber-50: #F8F5EE;
-  --color-amber-100: #EFE8D8;
-  --color-amber-200: #DFD2B5;
-  --color-amber-300: #CDB98D;
-  --color-amber-400: #B9A16D;
-  --color-amber-500: #9C8452;
-  --color-amber-600: #7D6840;
-  --color-amber-700: #655434;
-  --color-amber-800: #4F4229;
-  --color-amber-900: #3A301E;
-  --color-amber-950: #241E13;
+  /* Aviso: ámbar */
+  --color-amber-50: #FFFAEB;
+  --color-amber-100: #FEF0C7;
+  --color-amber-200: #FDE08A;
+  --color-amber-300: #FCCB4D;
+  --color-amber-400: #FBB524;
+  --color-amber-500: #F29A0B;
+  --color-amber-600: #B46A05;
+  --color-amber-700: #92500A;
+  --color-amber-800: #783F0E;
+  --color-amber-900: #5F3310;
+  --color-amber-950: #2B1704;
 
-  /* El resto de familias usadas en la app se apoya en las anteriores */
+  /* Familias con tono propio y alias de las anteriores */
   --color-indigo-50: var(--color-blue-50);
   --color-indigo-100: var(--color-blue-100);
   --color-indigo-200: var(--color-blue-200);
@@ -96,16 +97,18 @@
   --color-indigo-800: var(--color-blue-800);
   --color-indigo-900: var(--color-blue-900);
   --color-indigo-950: var(--color-blue-950);
-  --color-sky-50: var(--color-blue-50);
-  --color-sky-300: var(--color-blue-300);
-  --color-sky-600: var(--color-blue-600);
-  --color-sky-700: var(--color-blue-700);
-  --color-sky-950: var(--color-blue-950);
-  --color-cyan-500: var(--color-blue-500);
-  --color-cyan-600: var(--color-blue-600);
-  --color-violet-600: var(--color-blue-600);
-  --color-purple-500: var(--color-blue-500);
-  --color-purple-600: var(--color-blue-600);
+  --color-sky-50: #ECFAFF;
+  --color-sky-300: #7DD8F8;
+  --color-sky-400: #38C3F0;
+  --color-sky-600: #0878A4;
+  --color-sky-700: #09618A;
+  --color-sky-950: #072B3D;
+  --color-cyan-500: #06A9C9;
+  --color-cyan-600: #087F9C;
+  --color-violet-600: #7C3AED;
+  --color-purple-400: #BD8CFB;
+  --color-purple-500: #A259F7;
+  --color-purple-600: #8B3FE8;
   --color-green-50: var(--color-emerald-50);
   --color-green-300: var(--color-emerald-300);
   --color-green-500: var(--color-emerald-500);
@@ -113,13 +116,15 @@
   --color-green-700: var(--color-emerald-700);
   --color-green-950: var(--color-emerald-950);
   --color-red-500: var(--color-rose-500);
-  --color-pink-500: var(--color-rose-500);
-  --color-pink-600: var(--color-rose-600);
-  --color-orange-50: var(--color-amber-50);
-  --color-orange-100: var(--color-amber-100);
-  --color-orange-500: var(--color-amber-500);
-  --color-orange-600: var(--color-amber-600);
-  --color-orange-900: var(--color-amber-900);
+  --color-pink-400: #F77DBB;
+  --color-pink-500: #E8439A;
+  --color-pink-600: #CB2A7E;
+  --color-orange-50: #FFF5EC;
+  --color-orange-100: #FFE6D1;
+  --color-orange-400: #FB9550;
+  --color-orange-500: #F4731C;
+  --color-orange-600: #C2500A;
+  --color-orange-900: #71300F;
   --color-yellow-300: var(--color-amber-300);
 }
 
@@ -131,11 +136,11 @@
   --card-foreground: #1A1A1A;
   --popover: #F7F7F7;
   --popover-foreground: #1A1A1A;
-  --primary: #262626;
+  --primary: #2563EB;
   --primary-foreground: #FFFFFF;
   --secondary: #DCDCDC;
   --secondary-foreground: #1A1A1A;
-  --destructive: #8F5252;
+  --destructive: #D92949;
   --destructive-foreground: #FFFFFF;
   --muted: #DEDEDE;
   --muted-foreground: #595959;
@@ -146,7 +151,7 @@
   --ring: var(--primary);
 }
 
-/* Modo oscuro: base negra */
+/* Modo oscuro: base negra. El acento es claro, por eso su texto es negro. */
 .dark {
   --background: #000000;
   --foreground: #EDEDED;
@@ -154,11 +159,11 @@
   --card-foreground: #EDEDED;
   --popover: #171717;
   --popover-foreground: #EDEDED;
-  --primary: #E5E5E5;
+  --primary: #609AFA;
   --primary-foreground: #0A0A0A;
   --secondary: #242424;
   --secondary-foreground: #EDEDED;
-  --destructive: #8F5252;
+  --destructive: #D92949;
   --destructive-foreground: #FFFFFF;
   --muted: #1C1C1C;
   --muted-foreground: #A3A3A3;
@@ -172,27 +177,39 @@
  * Paletas de Ajustes: solo cambian el acento; la base sigue siendo gris o negra.
  * `data-palette` se aplica en <html>, el mismo elemento que lleva `.dark`.
  */
-[data-palette='sunset'] { --primary: #7F4848; }
-[data-palette='forest'] { --primary: #41614E; }
-[data-palette='ocean'] { --primary: #405A72; }
-.dark[data-palette='sunset'] { --primary: #CFA5A5; }
-.dark[data-palette='forest'] { --primary: #A3BDAC; }
-.dark[data-palette='ocean'] { --primary: #A0B6CA; }
+[data-palette='sunset'] { --primary: #C92A48; }
+[data-palette='forest'] { --primary: #047F5B; }
+[data-palette='ocean'] { --primary: #0878A4; }
+.dark[data-palette='sunset'] { --primary: #FB7189; }
+.dark[data-palette='forest'] { --primary: #34D399; }
+.dark[data-palette='ocean'] { --primary: #38C3F0; }
 
 /*
  * Los tonos 600/700 se leen bien sobre gris, pero no sobre negro. Se aclaran
  * cuando el elemento no define su propio color `dark:` ni tiene fondo blanco.
  */
-.dark :is(.text-blue-600, .text-blue-700, .text-indigo-600, .text-indigo-700, .text-cyan-600, .text-sky-600, .text-purple-600):not([class*="dark:text-"], .bg-white, .force-light-report *) {
-  color: var(--color-blue-300);
+.dark :is(.text-blue-600, .text-blue-700, .text-indigo-600, .text-indigo-700):not([class*="dark:text-"], .bg-white, .force-light-report *) {
+  color: var(--color-blue-400);
+}
+.dark :is(.text-cyan-600, .text-sky-600):not([class*="dark:text-"], .bg-white, .force-light-report *) {
+  color: var(--color-sky-400);
+}
+.dark .text-purple-600:not([class*="dark:text-"], .bg-white, .force-light-report *) {
+  color: var(--color-purple-400);
+}
+.dark .text-pink-600:not([class*="dark:text-"], .bg-white, .force-light-report *) {
+  color: var(--color-pink-400);
+}
+.dark .text-orange-600:not([class*="dark:text-"], .bg-white, .force-light-report *) {
+  color: var(--color-orange-400);
 }
 .dark :is(.text-emerald-600, .text-emerald-700, .text-green-600, .text-green-700):not([class*="dark:text-"], .bg-white, .force-light-report *) {
   color: var(--color-emerald-400);
 }
-.dark :is(.text-rose-500, .text-rose-600, .text-rose-700, .text-red-500, .text-pink-600):not([class*="dark:text-"], .bg-white, .force-light-report *) {
+.dark :is(.text-rose-500, .text-rose-600, .text-rose-700, .text-red-500):not([class*="dark:text-"], .bg-white, .force-light-report *) {
   color: var(--color-rose-400);
 }
-.dark :is(.text-amber-600, .text-amber-700, .text-orange-600):not([class*="dark:text-"], .bg-white, .force-light-report *) {
+.dark :is(.text-amber-600, .text-amber-700):not([class*="dark:text-"], .bg-white, .force-light-report *) {
   color: var(--color-amber-400);
 }
 .dark :is(.text-slate-500, .text-slate-600, .text-slate-700):not([class*="dark:text-"], .bg-white, .force-light-report *) {
@@ -247,26 +264,52 @@
   --color-gray-600: #B8B8B8;
   --color-gray-700: #D4D4D4;
   --color-gray-900: #EDEDED;
-  --color-blue-50: #1C1F23;
-  --color-blue-100: #2B3037;
-  --color-blue-600: #C4CAD1;
-  --color-blue-700: #DDE0E4;
-  --color-blue-900: #EDEDED;
-  --color-indigo-50: #1C1F23;
-  --color-indigo-100: #2B3037;
-  --color-indigo-600: #C4CAD1;
-  --color-indigo-700: #DDE0E4;
-  --color-emerald-50: #16221B;
-  --color-emerald-100: #24362B;
-  --color-rose-50: #2A1818;
-  --color-rose-100: #432727;
-  --color-amber-50: #241E13;
-  --color-amber-100: #3A301E;
+  --color-blue-50: #0F1D40;
+  --color-blue-100: #1A2F66;
+  --color-blue-600: #7FAEFC;
+  --color-blue-700: #A9C8FE;
+  --color-blue-900: #DCE9FF;
+  --color-indigo-50: #0F1D40;
+  --color-indigo-100: #1A2F66;
+  --color-indigo-600: #7FAEFC;
+  --color-indigo-700: #A9C8FE;
+  --color-emerald-50: #03261D;
+  --color-emerald-100: #064536;
+  --color-rose-50: #3A0A18;
+  --color-rose-100: #5C1427;
+  --color-amber-50: #2B1704;
+  --color-amber-100: #5F3310;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* Lectura de comprobantes: haz de luz sobre la foto y campos por completar. */
+@keyframes receipt-beam {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+@keyframes receipt-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.receipt-beam {
+  background: linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--primary) 45%, transparent));
+  border-bottom: 2px solid var(--primary);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--primary) 60%, transparent);
+  animation: receipt-beam 2.2s ease-in-out infinite alternate;
+}
+.receipt-shimmer {
+  background: linear-gradient(90deg, var(--muted) 30%, color-mix(in srgb, var(--primary) 35%, var(--muted)) 50%, var(--muted) 70%) 0 0 / 200% 100%;
+  animation: receipt-shimmer 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-beam,
+  .receipt-shimmer {
+    animation: none;
+  }
 }
 
 @theme inline {
