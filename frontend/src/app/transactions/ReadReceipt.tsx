@@ -3,18 +3,16 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import OcrItemsEditor, { type OcrCategory, type OcrItem } from '@/components/ui/molecules/OcrItemsEditor';
+import { ReceiptScan } from '@/components/ui/molecules/ReceiptScan';
 import { Button } from '@/components/ui/atoms/Button';
 import { fetchWithAuth } from '@/lib/api/client';
 import { ocrApi } from '@/lib/api/ocr.api';
+import { transactionsApi } from '@/lib/api/transactions.api';
 
 const maxBytes = 9 * 1024 * 1024;
 
-async function readStoredReceipt(receiptUrl: string) {
-    const url = new URL(receiptUrl);
-    if (url.origin !== new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin ||
-        !url.pathname.startsWith('/storage/v1/object/public/receipts/')) {
-        throw new Error('El enlace no apunta al almacén de comprobantes de NiddoFlow.');
-    }
+/** `url` es el enlace temporal que firma el backend para este movimiento. */
+async function readStoredReceipt(url: string) {
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error('No se pudo abrir el comprobante guardado.');
     if (Number(response.headers.get('content-length')) > maxBytes) throw new Error('El comprobante supera el límite de 9 MB.');
@@ -42,8 +40,14 @@ export function ReadReceipt({ transactionId, receiptUrl, categories }: {
     const queryClient = useQueryClient();
     const [items, setItems] = useState<OcrItem[]>([]);
     const [status, setStatus] = useState('');
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const read = useMutation({
-        mutationFn: () => readStoredReceipt(receiptUrl),
+        mutationFn: async () => {
+            setPreviewUrl(null);
+            const url = await transactionsApi.getReceiptLink(transactionId);
+            if (!new URL(url).pathname.toLowerCase().endsWith('.pdf')) setPreviewUrl(url);
+            return readStoredReceipt(url);
+        },
         onSuccess: result => {
             setItems(result.items ?? []);
             setStatus(result.items?.length ? 'Revisa los productos antes de guardarlos en este movimiento.' : 'El OCR no encontró líneas de productos en este comprobante.');
@@ -69,6 +73,7 @@ export function ReadReceipt({ transactionId, receiptUrl, categories }: {
 
     return (
         <div className="space-y-3">
+            {read.isPending && <ReceiptScan src={previewUrl} />}
             {!items.length && (
                 <Button type="button" size="sm" variant="outline" disabled={read.isPending || save.isPending}
                     onClick={() => { setStatus(''); read.mutate(); }}>

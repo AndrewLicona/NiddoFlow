@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/atoms/Button';
 import { Card } from '@/components/ui/molecules/Card';
 import { InputField } from '@/components/ui/molecules/InputField';
 import { ArrowUpRight, ArrowDownLeft, Plus, Trash2, CheckCircle, Calendar, Info, AlertCircle, Paperclip, Loader2, X, Save } from 'lucide-react';
-import { createClient } from '@/utils/supabase/client';
+import { uploadReceiptFile } from '@/utils/receipts';
 import { useDebts } from '@/hooks/useDebts';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCategories } from '@/hooks/useCategories';
@@ -72,28 +72,10 @@ export default function DebtClient() {
     const uploadReceipt = async (file: File) => {
         setUploading(true);
         try {
-            const supabase = createClient();
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Math.random().toString(36).substring(2)}_${Date.now()}.${fileExt}`;
-            const filePath = `${fileName}`;
-
-            const { error: uploadError } = await supabase.storage
-                .from('receipts')
-                .upload(filePath, file, {
-                    cacheControl: '3600',
-                    upsert: true
-                });
-
-            if (uploadError) {
-                console.error('Upload error details:', uploadError);
-                throw uploadError;
-            }
-
-            const { data } = supabase.storage.from('receipts').getPublicUrl(filePath);
-            setReceiptUrl(data.publicUrl);
+            setReceiptUrl(await uploadReceiptFile(file));
         } catch (error) {
             console.error('Error uploading receipt:', error);
-            alert('Error al subir el comprobante.');
+            alert(error instanceof Error ? error.message : 'Error al subir el comprobante.');
             setReceiptFile(null);
             setFilePreview(null);
         } finally {
@@ -448,7 +430,7 @@ export default function DebtClient() {
                                                 </span>
                                             </div>
                                             <p className="text-xs text-foreground/40">
-                                                PNG, JPG, PDF hasta 5MB
+                                                PNG, JPG o PDF de hasta 9 MB
                                             </p>
                                         </div>
                                     </div>

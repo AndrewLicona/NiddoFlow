@@ -21,7 +21,7 @@ export const Button = ({
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80 focus:ring-ring',
         ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground focus:ring-ring',
         danger: 'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus:ring-destructive',
-        success: 'bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white border border-emerald-100 focus:ring-emerald-200',
+        success: 'bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white border border-emerald-500/30 focus:ring-emerald-500',
         outline: 'border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground focus:ring-ring',
     };
 
@@ -35,8 +35,8 @@ export const Button = ({
     return (
         <button
             className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
-            disabled={isLoading || props.disabled}
             {...props}
+            disabled={isLoading || props.disabled}
         >
             {isLoading && (
                 <svg className="animate-spin -ml-1 mr-3 h-4 w-4 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

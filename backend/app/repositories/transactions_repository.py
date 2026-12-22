@@ -3,6 +3,25 @@ from datetime import datetime
 from app.repositories.base import BaseRepository
 
 class TransactionsRepository(BaseRepository):
+    async def get_visible_receipt_url(self, user_id: str, tx_id: str) -> Optional[str]:
+        """Comprobante de un movimiento que el usuario puede ver, o None.
+
+        Sigue las reglas del historial: movimientos de su familia en cuentas
+        propias o compartidas, y transferencias familiares sin tarjetas.
+        """
+        rows = await self.prisma.query_raw(
+            "SELECT t.receipt_url FROM transactions t "
+            "LEFT JOIN accounts a ON a.id = t.account_id "
+            "LEFT JOIN accounts b ON b.id = t.target_account_id "
+            "WHERE t.id = $1::uuid "
+            "AND t.family_id = (SELECT family_id FROM profiles WHERE id = $2::uuid) "
+            "AND ((a.id IS NOT NULL AND (a.user_id IS NULL OR a.user_id = $2::uuid)) "
+            "OR (t.type = 'transfer' AND a.kind IS DISTINCT FROM 'credit_card' "
+            "AND b.kind IS DISTINCT FROM 'credit_card'))",
+            tx_id, user_id,
+        )
+        return rows[0]["receipt_url"] if rows else None
+
     async def append_missing_receipt_items(self, user_id: str, tx_id: str, receipt_url: str, items: list):
         async with self.prisma.tx() as db:
             # Serializa la recuperación del mismo recibo sin cambiar sus datos.

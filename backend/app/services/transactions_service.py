@@ -55,6 +55,9 @@ class TransactionsService(BaseService):
             data.pop('installments', None)
         return data
 
+    async def get_receipt_reference(self, user_id: str, tx_id: str) -> Optional[str]:
+        return await self.repository.get_visible_receipt_url(user_id, tx_id)
+
     async def recover_receipt_items(self, user_id: str, tx_id: str, receipt_url: str, items: list):
         payloads = [self._build_item_payload(item, tx_id) for item in items]
         return await self.repository.append_missing_receipt_items(user_id, tx_id, receipt_url, payloads)
