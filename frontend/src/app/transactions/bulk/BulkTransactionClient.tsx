@@ -22,7 +22,7 @@ import {
     ChevronDown
 } from 'lucide-react';
 import Link from 'next/link';
-import { selectStyles } from '@/components/ui/molecules/SelectField';
+import { SelectField, selectStyles } from '@/components/ui/molecules/SelectField';
 import { formatCurrency } from '@/utils/format';
 import { normalizeQuantity, roundMoney } from '@/utils/numbers';
 import { useOcrExtractBulk } from '@/hooks/useOcr';
@@ -39,6 +39,7 @@ interface Account {
     id: string;
     name: string;
     balance: number;
+    kind?: 'cash' | 'credit_card';
 }
 
 interface OCRResult {
@@ -52,6 +53,8 @@ interface OCRResult {
     nature: string | null;
     status: 'pending' | 'processing' | 'success' | 'error';
     account_id: string;
+    /** Solo en transferencias: otra cuenta o una tarjeta con deuda. */
+    target_account_id: string;
     category_id: string;
     // Datos del OCR que ahora se conservan y se envían al backend.
     merchant: string | null;
@@ -216,7 +219,8 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                     category: res.category,
                     nature: nature,
                     status: 'success',
-                    account_id: accounts[0]?.id || '',
+                    account_id: (nature === 'Transferencia' ? accounts.find(a => a.kind !== 'credit_card') : accounts[0])?.id || '',
+                    target_account_id: '',
                     category_id: matchedId,
                     merchant: res.merchant ?? null,
                     installments: res.installments ?? null,
@@ -286,6 +290,21 @@ export default function BulkTransactionClient({ categories: initialCategories, a
             return;
         }
 
+        const transfers = results.filter(r => r.nature === 'Transferencia');
+        const badTransfer = transfers.find(r => !r.target_account_id || r.target_account_id === r.account_id
+            || accounts.find(a => a.id === r.account_id)?.kind === 'credit_card');
+        if (badTransfer) {
+            alert(`Elige de qué cuenta sale y a cuál llega «${badTransfer.description || badTransfer.receiptFile.name}».`);
+            return;
+        }
+        for (const card of accounts.filter(a => a.kind === 'credit_card')) {
+            const paid = transfers.reduce((sum, r) => r.target_account_id === card.id ? sum + (r.amount || 0) : sum, 0);
+            if (paid > Math.max(0, -card.balance)) {
+                alert(`Los abonos a ${card.name} suman ${formatCurrency(paid)} y la deuda es ${formatCurrency(Math.max(0, -card.balance))}.`);
+                return;
+            }
+        }
+
         setIsSaving(true);
         try {
             const ready = [];
@@ -306,6 +325,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                 type: r.nature === 'Ingreso' ? 'income' : (r.nature === 'Transferencia' ? 'transfer' : 'expense'),
                 category_id: r.category_id || null,
                 account_id: r.account_id,
+                target_account_id: r.nature === 'Transferencia' ? r.target_account_id : null,
                 date: r.date,
                 receipt_url: r.receiptUrl,
                 // Datos del OCR: comercio, productos, cuotas y huella de la imagen.
@@ -555,7 +575,7 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                                 className={`${selectStyles} w-full border-2 py-2 font-bold`}
                                             >
                                                 <option value="">Seleccionar...</option>
-                                                {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                                {accounts.filter(a => res.nature === 'Gasto' || a.kind !== 'credit_card').map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                                             </select>
                                             <ChevronDown
                                                 size={16}
@@ -597,6 +617,24 @@ export default function BulkTransactionClient({ categories: initialCategories, a
                                         </Button>
                                     </div>
                                 </div>
+
+                                {res.nature === 'Transferencia' && (
+                                    <div className="px-4 pb-4 md:px-5 md:pb-5">
+                                        <SelectField
+                                            label="Cuenta de destino"
+                                            aria-label="Cuenta de destino"
+                                            value={res.target_account_id}
+                                            onChange={(e) => updateResult(res.id_temp, 'target_account_id', e.target.value)}
+                                        >
+                                            <option value="">Seleccionar...</option>
+                                            {accounts.filter(a => a.id !== res.account_id && (a.kind !== 'credit_card' || a.balance < 0)).map(a => (
+                                                <option key={a.id} value={a.id}>
+                                                    {a.kind === 'credit_card' ? `Pagar ${a.name} (debes ${formatCurrency(-a.balance)})` : a.name}
+                                                </option>
+                                            ))}
+                                        </SelectField>
+                                    </div>
+                                )}
 
                                 {/* Productos detectados por el OCR */}
                                 {(res.items.length > 0 || res.installments || res.is_duplicate) && (

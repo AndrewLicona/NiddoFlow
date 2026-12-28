@@ -55,6 +55,18 @@ Compromisos que se repiten: arriendo, luz, seguro, universidad.
 - Se normalizan a costo mensual (`monthly_equivalent`) para poder sumarlos.
 - **Son distintas de `debts`**: `debts` son deudas con personas; `recurring_bills` son servicios del hogar.
 
+### 7. Préstamos familiares (`family_loans`)
+Dinero que un miembro recibe de una cuenta compartida o de la personal de otro. **No son `debts`**: tienen firmas, cuotas y mora.
+- **Firman todos** los miembros que había al crear la solicitud. La última firma mueve el dinero en la misma operación. Si alguien rechaza, no se hace.
+- **Interés:** un porcentaje único sobre el monto. `total = monto + interés`, repartido en cuotas de pesos enteros; la última absorbe el redondeo.
+- **Mora:** por cada día de atraso, `cuotas vencidas sin pagar × tasa mensual / 30`. Se suma al total. No hay mora sobre la mora.
+- **Abonos:** cubren primero lo pactado y después la mora. Solo abona quien recibió, desde una cuenta personal suya.
+- Los movimientos son transferencias: no cuentan como ingreso ni gasto, y no se pueden editar ni borrar desde el historial.
+- **Las reglas viven en la base de datos** (`supabase/migrations/20261228_family_loans.sql`) y solo el servidor puede ejecutarlas. Se prueban con `scripts/test_family_loans.sql`.
+
+### 8. Abonos a tarjeta desde el OCR
+Una transferencia cuyo destino es una tarjeta se guarda como abono (`pay_credit_card`): baja la deuda y conserva fecha y comprobante. No puede superar la deuda.
+
 ---
 
 ## 👪 Alcance y Visibilidad (Scoping)
@@ -207,6 +219,7 @@ frontend/src/components/**      -> solo renderizan
 | Categorías | `categories.api.ts` | `useCategories` |
 | Insights | `insights.api.ts` | `useInsights` |
 | Metas | `goals.api.ts` | `useGoals` |
+| Préstamos familiares | `familyLoans.api.ts` | `useFamilyLoans` |
 | Lista de compra | `shopping.api.ts` | `useShopping` |
 | Cuentas del hogar | `recurringBills.api.ts` | `useRecurringBills` |
 | Importador | `import.api.ts` | `useImport` |

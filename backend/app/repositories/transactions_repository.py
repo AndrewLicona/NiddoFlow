@@ -238,6 +238,9 @@ class TransactionsRepository(BaseRepository):
     async def get_account_by_id(self, account_id: str):
         return self.db.table('accounts').select('*').eq('id', account_id).execute()
 
+    def pay_credit_card(self, params: dict):
+        return self.db.rpc('pay_credit_card', params).execute()
+
     def get_card_payment_reversals(self, family_id: str):
         return (self.db.table('transactions').select('id,reverses_card_payment_id')
                 .eq('family_id', family_id).not_.is_('reverses_card_payment_id', 'null').execute().data)

@@ -64,6 +64,7 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
     const [filePreview, setFilePreview] = useState<string | null>(null);
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
     const [type, setType] = useState<string>('expense');
+    const [targetId, setTargetId] = useState('');
 
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
@@ -77,6 +78,10 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
     const [isDuplicate, setIsDuplicate] = useState(false);
     const [installments, setInstallments] = useState<OcrInstallments | null>(null);
     const [imageHash, setImageHash] = useState<string | null>(null);
+
+    // Una transferencia hacia una tarjeta se guarda como abono a su deuda.
+    const cardsWithDebt = accounts.filter(a => a.kind === 'credit_card' && a.balance < 0);
+    const targetCard = type === 'transfer' ? cardsWithDebt.find(card => card.id === targetId) : undefined;
 
     const { createCategoryRule } = useCategories();
     const extractReceipt = useOcrExtract();
@@ -476,6 +481,8 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                             label="Monto total"
                             name="amount"
                             min={0.01}
+                            max={targetCard ? -targetCard.balance : undefined}
+                            hint={targetCard ? `Deuda de ${targetCard.name}: ${formatCurrency(-targetCard.balance)}` : undefined}
                             required
                             value={amount}
                             onValueChange={setAmount}
@@ -544,12 +551,26 @@ export default function TransactionFormClient({ categories, accounts }: Props) {
                                 label="Cuenta Destino"
                                 name="targetAccountId"
                                 required
+                                value={targetId}
+                                onValueChange={setTargetId}
                             >
                                 <option value="">Selecciona cuenta destino</option>
-                                {accounts.filter(a => a.kind !== 'credit_card').map(a => (
-                                    <option key={a.id} value={a.id}>{a.name} ({formatCurrency(a.balance)})</option>
-                                ))}
+                                <optgroup label="Cuentas">
+                                    {accounts.filter(a => a.kind !== 'credit_card').map(a => (
+                                        <option key={a.id} value={a.id}>{a.name} ({formatCurrency(a.balance)})</option>
+                                    ))}
+                                </optgroup>
+                                {cardsWithDebt.length > 0 && (
+                                    <optgroup label="Tarjetas con deuda">
+                                        {cardsWithDebt.map(a => (
+                                            <option key={a.id} value={a.id}>{a.name} (debes {formatCurrency(-a.balance)})</option>
+                                        ))}
+                                    </optgroup>
+                                )}
                             </ChoiceSheet>
+                            {targetCard && (
+                                <p className="ml-1 mt-1.5 text-xs text-muted-foreground">Se registrará como abono y bajará la deuda de la tarjeta.</p>
+                            )}
                         </div>
                     )}
 

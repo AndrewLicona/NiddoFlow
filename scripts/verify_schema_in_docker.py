@@ -28,6 +28,7 @@ SCHEMA_SQL = os.path.join(ROOT, "supabase", "schema.sql")
 MIGRATIONS_DIR = os.path.join(ROOT, "supabase", "migrations")
 AUTH_STUB_SQL = os.path.join(ROOT, "scripts", "test_auth_stub.sql")
 CREDIT_CARDS_TEST_SQL = os.path.join(ROOT, "scripts", "test_credit_cards.sql")
+FAMILY_LOANS_TEST_SQL = os.path.join(ROOT, "scripts", "test_family_loans.sql")
 
 IMAGEN = "postgres:16-alpine"
 PUERTO = 55433
@@ -206,6 +207,8 @@ def main() -> int:
 
         ok_cards, detail = aplicar(NOMBRE, CREDIT_CARDS_TEST_SQL)
         check("compras, abonos y reversiones de tarjeta", ok_cards, detail[-500:] if not ok_cards else "")
+        ok_loans, detail = aplicar(NOMBRE, FAMILY_LOANS_TEST_SQL)
+        check("firmas, abonos y mora de préstamos familiares", ok_loans, detail[-500:] if not ok_loans else "")
 
         print(f"\n== RESULTADO: {ok} OK, {fail} FALLOS ==")
         return 1 if fail else 0

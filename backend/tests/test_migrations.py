@@ -33,6 +33,13 @@ NEW_TABLES = (
     "recurring_bills",
 )
 
+# Tablas creadas después de schema.sql: solo viven en su migración.
+MIGRATION_ONLY_TABLES = (
+    "family_loans",
+    "family_loan_signatures",
+    "family_loan_payments",
+)
+
 # Columnas nuevas que el codigo de la aplicacion necesita.
 NEW_COLUMNS = (
     ("categories", "parent_id"),
@@ -160,7 +167,7 @@ class TestRowLevelSecurity:
             sql = _sin_comentarios(_read(path)).lower()
             nombre = os.path.relpath(path, ROOT).replace("\\", "/")
 
-            for tabla in NEW_TABLES:
+            for tabla in NEW_TABLES + MIGRATION_ONLY_TABLES:
                 if not re.search(rf"create\s+table\s+(if\s+not\s+exists\s+)?{tabla}\b", sql):
                     continue  # la tabla no se crea aqui
                 if not re.search(rf"alter\s+table\s+{tabla}\s+enable\s+row\s+level\s+security", sql):

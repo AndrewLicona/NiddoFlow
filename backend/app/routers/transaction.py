@@ -19,6 +19,11 @@ from app.services.transactions_service import TransactionsService
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
+def _error_detail(error: Exception) -> str:
+    """Los rechazos de la base de datos traen su mensaje aparte (APIError)."""
+    return getattr(error, "message", None) or str(error)
+
+
 def get_transactions_service():
     repo = TransactionsRepository()
     return TransactionsService(repo)
@@ -77,7 +82,7 @@ async def create_transaction(
     try:
         return await service.create_transaction(user.id, transaction.model_dump())
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=_error_detail(e))
 
 @router.post("/bulk", response_model=List[TransactionResponse])
 async def create_bulk_transactions(
@@ -92,7 +97,7 @@ async def create_bulk_transactions(
             results.append(res)
         return results
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=_error_detail(e))
 
 @router.get("/", response_model=List[TransactionResponse])
 async def get_transactions(
@@ -117,7 +122,7 @@ async def update_transaction(
     try:
         return await service.update_transaction(user.id, transaction_id, updates.model_dump(exclude_unset=True))
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=_error_detail(e))
 
 @router.patch("/{transaction_id}/items", response_model=List[TransactionItemCategoryResponse])
 @router.patch("/{transaction_id}/items/", response_model=List[TransactionItemCategoryResponse], include_in_schema=False)
@@ -138,7 +143,7 @@ async def update_transaction_items_categories(
             user.id, transaction_id, [i.model_dump() for i in payload.items]
         )
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=_error_detail(e))
 
 
 @router.delete("/{transaction_id}")
@@ -152,7 +157,7 @@ async def delete_transaction(
         await service.delete_transaction(user.id, transaction_id)
         return {"status": "success", "message": "Transaction deleted"}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=_error_detail(e))
 
 def _check_dates(start_date: Optional[str], end_date: Optional[str]) -> None:
     try:
