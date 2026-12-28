@@ -1,5 +1,7 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import List, Optional, Dict
+from uuid import uuid4
 from app.services.base import BaseService
 from app.repositories.transactions_repository import TransactionsRepository
 from app.services.categories_service import persist_item_categories
@@ -86,6 +88,11 @@ class TransactionsService(BaseService):
         if isinstance(data.get('date'), datetime):
             data['date'] = data['date'].isoformat()
 
+        if data.get('type') == 'transfer' and data.get('target_account_id'):
+            target = await self.repository.get_account_by_id(data['target_account_id'])
+            if target.data and target.data[0].get('kind') == 'credit_card':
+                return await self._pay_card(data)
+
         res = await self.repository.insert_transaction(data)
         if not res.data:
             raise Exception("Failed to create transaction")
@@ -115,6 +122,27 @@ class TransactionsService(BaseService):
 
         created_tx['items'] = saved_items
         return created_tx
+
+    async def _pay_card(self, data: dict) -> dict:
+        """Una transferencia hacia una tarjeta es un abono: baja su deuda.
+
+        La base de datos valida el acceso a ambas cuentas y que el abono no
+        supere la deuda. Los productos del comprobante no aplican aquí.
+        """
+        payment_id = str(uuid4())
+        self.repository.pay_credit_card({
+            'p_user_id': data['user_id'],
+            'p_card_id': data['target_account_id'],
+            'p_account_id': data['account_id'],
+            'p_amount': str(Decimal(str(data['amount']))),
+            'p_payment_id': payment_id,
+            'p_description': data.get('description'),
+            'p_date': data.get('date'),
+            'p_details': {key: data.get(key) for key in
+                          ('category_id', 'receipt_url', 'merchant', 'source', 'image_hash')},
+        })
+        created = await self.repository.get_transaction_by_id(payment_id)
+        return {**created.data[0], 'is_card_payment': True, 'items': []}
 
     async def get_transactions(self, user_id: str, scope: str = "family", start_date: str = None, end_date: str = None, limit: int = None):
         profile_res = await self.repository.get_user_profile(user_id)

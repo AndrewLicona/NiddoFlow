@@ -25,6 +25,7 @@ from app.routers import bank_import as bank_import_router
 from app.routers import recurring_bills as recurring_bills_router
 from app.routers import shopping as shopping_router
 from app.routers import goals as goals_router
+from app.routers import family_loans as family_loans_router
 
 from contextlib import asynccontextmanager
 from app.db.prisma_db import connect_prisma, disconnect_prisma, prisma
@@ -86,6 +87,7 @@ app.include_router(bank_import_router.router)
 app.include_router(recurring_bills_router.router)
 app.include_router(shopping_router.router)
 app.include_router(goals_router.router)
+app.include_router(family_loans_router.router)
 
 @app.get("/")
 def read_root():

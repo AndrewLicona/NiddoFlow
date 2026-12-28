@@ -825,6 +825,7 @@ async def _extract_gemini(
 Reglas:
 - La imagen puede contener VARIAS páginas de la factura concatenadas verticalmente: lee TODAS las páginas antes de responder.
 - "amount" es el TOTAL FINAL pagado. Si el pago es a cuotas, "amount" es el valor de la cuota de este mes y "installments.purchase_total_amount" es el total de la compra.
+- "nature": usa "Transferencia" si es un comprobante de transferencia entre cuentas o de PAGO/ABONO A UNA TARJETA DE CRÉDITO. Una compra hecha CON tarjeta es "Gasto".
 - "category" debe ser EXACTAMENTE uno de la lista indicada o null. Nunca inventes una categoría que no esté en la lista.
 - Si no estás seguro de un campo, devuelve null."""
 

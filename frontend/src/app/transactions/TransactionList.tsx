@@ -150,7 +150,7 @@ const TransactionList: React.FC<{ scope?: "personal"; month?: string; accountIds
             await deleteTxMutation.mutateAsync(id);
         } catch (error) {
             console.error(error);
-            alert('Error al eliminar la transacción');
+            alert(error instanceof Error ? error.message : 'Error al eliminar la transacción');
         } finally {
             setIsDeleting(null);
         }

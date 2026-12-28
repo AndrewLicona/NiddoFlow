@@ -5,7 +5,7 @@ import { useVisibleModules } from '@/hooks/useVisibleModules';
 import { usePathname } from 'next/navigation';
 import {
     Home, History, Target, Banknote, Settings, LogOut, Plus, Landmark,
-    ShoppingBasket, Flag, MoreHorizontal,
+    ShoppingBasket, Flag, Handshake, MoreHorizontal,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { signout } from '@/app/login/actions';
@@ -22,6 +22,7 @@ const navItems = [
     { name: 'Historial', short: 'Historial', href: '/transactions', icon: History },
     { name: 'Límites', short: 'Límites', href: '/budgets', icon: Target },
     { name: 'Deudas', short: 'Deudas', href: '/debts', icon: Banknote },
+    { name: 'Préstamos familiares', short: 'Préstamos', href: '/loans', icon: Handshake },
     { name: 'Importar movimientos', short: 'Importar', href: '/import', icon: Landmark },
     { name: 'Recursos', short: 'Recursos', href: '/resources', icon: ShoppingBasket },
     // Antes "Metas" reutilizaba el icono Target de "Límites" y "Cuentas del
@@ -48,6 +49,7 @@ const mobileNavItems = [
  * Importar o el Historial.
  */
 const moreItems = [
+    { name: 'Préstamos', href: '/loans', icon: Handshake },
     { name: 'Recursos', href: '/resources', icon: ShoppingBasket },
     { name: 'Metas', href: '/goals', icon: Flag },
     { name: 'Importar', href: '/import', icon: Landmark },

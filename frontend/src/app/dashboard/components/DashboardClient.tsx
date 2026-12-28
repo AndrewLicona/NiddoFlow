@@ -29,6 +29,7 @@ import ChartCarousel from "./ChartCarousel";
 import SmartFeed from "./SmartFeed";
 import IntelligenceCenter from "./IntelligenceCenter";
 import { budgetPeriodLabel, isBudgetActiveNow } from "@/app/dashboard/lib/budgetPeriod";
+import PendingLoanSignatures from "./PendingLoanSignatures";
 import OnboardingTour from "@/components/ui/organisms/OnboardingTour";
 import React, { useMemo } from "react";
 import { DashboardSkeleton } from "@/components/ui/molecules/SkeletonLoaders";
@@ -114,6 +115,8 @@ export default function DashboardClient({ user, profile }: DashboardClientProps)
                     </div>
                 }
             />
+
+            <PendingLoanSignatures />
 
             {statsError && (
                 <div role="alert" className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-foreground">
