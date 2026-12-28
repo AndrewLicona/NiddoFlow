@@ -5,7 +5,7 @@
  * version nueva hay que cambiar este valor; `activate` borra las caches
  * viejas automaticamente.
  */
-const CACHE_NAME = 'niddoflow-v3';
+const CACHE_NAME = 'niddoflow-v4';
 
 /*
  * NO se precachea '/'. El HTML de la app depende del estado de sesion
@@ -16,7 +16,7 @@ const CACHE_NAME = 'niddoflow-v3';
  */
 const PRECACHE_ASSETS = [
     '/manifest.json',
-    '/icon.png',
+    '/icon-192.png',
 ];
 
 /* Rutas que nunca deben cachearse: datos dinamicos y flujos de auth. */
@@ -30,7 +30,7 @@ function isNeverCache(url) {
 function isStaticAsset(url) {
     return (
         url.pathname.startsWith('/_next/static/') ||
-        url.pathname === '/icon.png'
+        url.pathname.startsWith('/icon-')
     );
 }
 
