@@ -40,11 +40,11 @@ export function shortDate(value: string): string {
 
 type Slice = { name: string; value: number; isOther?: boolean };
 
-/** Las más grandes y el resto junto en "Otras": así ningún color se repite. */
-export function topWithOthers(items: Slice[], limit = 6): Slice[] {
+/** Las más grandes y el resto junto en una sola: así ningún color se repite. */
+export function topWithOthers(items: Slice[], others: string, limit = 6): Slice[] {
     const sorted = items.filter(item => item.value > 0).sort((a, b) => b.value - a.value);
     const rows = sorted.slice(0, limit);
     const rest = sorted.slice(limit);
     if (rest.length === 1) return [...rows, rest[0]];
-    return rest.length ? [...rows, { name: `Otras ${rest.length}`, value: rest.reduce((sum, item) => sum + item.value, 0), isOther: true }] : rows;
+    return rest.length ? [...rows, { name: others, value: rest.reduce((sum, item) => sum + item.value, 0), isOther: true }] : rows;
 }

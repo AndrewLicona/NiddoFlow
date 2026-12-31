@@ -198,7 +198,7 @@ export default function ChartCarousel() {
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -20 }}
                         transition={{ duration: 0.2 }}
-                        className="w-full h-[350px]"
+                        className={`w-full ${activeChart.id === 'savings' || activeChart.id === 'ranking' ? 'min-h-[350px]' : 'h-[350px]'}`}
                     >
                         {insightsLoading ? <Loader2 className="mx-auto mt-32 animate-spin text-indigo-600" size={40} /> : activeChart.component}
                     </motion.div>

@@ -4,7 +4,6 @@
 import React, { useMemo } from 'react';
 import { formatCurrency } from '@/utils/format';
 import { BALANCE_COLOR } from '../lib/chartColors';
-import { topWithOthers } from '../lib/chartStyle';
 import { ChartMessage } from './ChartMessage';
 
 interface Transaction {
@@ -47,20 +46,21 @@ const CategoryBarChart: React.FC<Props> = ({ data, transactions }) => {
             .sort((a, b) => b.amount - a.amount);
     }, [data, transactions]);
 
-    const rows = topWithOthers(chartData.map(item => ({ name: item.category, value: item.amount })));
+    // Es un ranking: solo categorías reales, sin juntar el resto en una barra.
+    const rows = chartData.filter(item => item.amount > 0).slice(0, 7);
     if (!rows.length) return <ChartMessage>No hay gastos para mostrar.</ChartMessage>;
-    const max = Math.max(...rows.map(row => row.value));
+    const max = rows[0].amount;
 
     return (
-        <ul className="flex h-full flex-col justify-start gap-3 overflow-y-auto pr-1">
+        <ul className="space-y-4">
             {rows.map(row => (
-                <li key={row.name}>
+                <li key={row.category}>
                     <div className="mb-1 flex justify-between gap-3 text-sm">
-                        <span className="truncate">{row.name}</span>
-                        <strong className="shrink-0 tabular-nums">{formatCurrency(row.value)}</strong>
+                        <span className="truncate">{row.category}</span>
+                        <strong className="shrink-0 tabular-nums">{formatCurrency(row.amount)}</strong>
                     </div>
-                    <div className="h-2.5 rounded-r bg-foreground/5" aria-hidden="true">
-                        <div className="h-full rounded-r" style={{ width: `${row.value * 100 / max}%`, backgroundColor: BALANCE_COLOR }} />
+                    <div className="h-2.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+                        <div className="h-full rounded-full" style={{ width: `${row.amount * 100 / max}%`, backgroundColor: BALANCE_COLOR }} />
                     </div>
                 </li>
             ))}

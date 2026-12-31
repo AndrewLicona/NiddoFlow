@@ -27,9 +27,10 @@ interface Props {
     data?: MemberDatum[];
     transactions?: Transaction[];
     profiles?: Profile[];
+    showValues?: boolean;
 }
 
-const UserExpensesPieChart: React.FC<Props> = ({ data, transactions, profiles }) => {
+const UserExpensesPieChart: React.FC<Props> = ({ data, transactions, profiles, showValues }) => {
     const chartData = useMemo<MemberDatum[]>(() => {
         if (data) return [...data].sort((a, b) => b.value - a.value);
 
@@ -57,7 +58,7 @@ const UserExpensesPieChart: React.FC<Props> = ({ data, transactions, profiles })
         })).sort((a, b) => b.value - a.value);
     }, [data, transactions, profiles]);
 
-    return <DonutBreakdown data={chartData} empty="No hay gastos de integrantes para mostrar." />;
+    return <DonutBreakdown data={chartData} empty="No hay gastos de integrantes para mostrar." others="Otras personas" showValues={showValues} />;
 };
 
 export default UserExpensesPieChart;
