@@ -8,9 +8,11 @@ import {
     YAxis,
     CartesianGrid,
     Tooltip,
+    Legend,
     ResponsiveContainer
 } from 'recharts'
 import { EXPENSE_COLOR, INCOME_COLOR } from '../lib/chartColors'
+import { AXIS, GRID, TOOLTIP, shortMoney } from '../lib/chartStyle'
 import { Typography } from '@/components/ui/atoms/Typography'
 import { formatCurrency } from '@/utils/format'
 import { startOfMonth, endOfMonth, subMonths, format, parseISO, isWithinInterval } from 'date-fns'
@@ -146,68 +148,14 @@ export default function FinanceTrendChart({ transactions = [], data: preAggregat
 
             <div className="h-[300px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={data} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-                        <defs>
-                            <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor={INCOME_COLOR} stopOpacity={0.2} />
-                                <stop offset="95%" stopColor={INCOME_COLOR} stopOpacity={0} />
-                            </linearGradient>
-                            <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor={EXPENSE_COLOR} stopOpacity={0.2} />
-                                <stop offset="95%" stopColor={EXPENSE_COLOR} stopOpacity={0} />
-                            </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.08} />
-                        <XAxis
-                            dataKey="displayDate"
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                            dy={10}
-                        />
-                        <YAxis
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                            tickFormatter={(value) => `$${value}`}
-                        />
-                        <Tooltip
-                            content={({ active, payload, label }) => {
-                                if (active && payload && payload.length) {
-                                    return (
-                                        <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm p-3 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 text-xs">
-                                            <p className="font-bold mb-2 text-slate-700 dark:text-slate-200">{label}</p>
-                                            <div className="space-y-1">
-                                                {payload.map((p) => (
-                                                    <div key={p.dataKey as string} className="flex items-center gap-2">
-                                                        <div className={`w-2 h-2 rounded-full `} style={{ backgroundColor: p.dataKey === 'income' ? INCOME_COLOR : EXPENSE_COLOR }} />
-                                                        <span className="capitalize text-slate-500">{p.dataKey === 'income' ? 'Ingresos' : 'Gastos'}:</span>
-                                                        <span className="font-mono font-bold">{formatCurrency(p.value as number)}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )
-                                }
-                                return null
-                            }}
-                        />
-                        <Area
-                            type="monotone"
-                            dataKey="income"
-                            stroke={INCOME_COLOR}
-                            strokeWidth={3}
-                            fillOpacity={1}
-                            fill="url(#colorIncome)"
-                        />
-                        <Area
-                            type="monotone"
-                            dataKey="expense"
-                            stroke={EXPENSE_COLOR}
-                            strokeWidth={3}
-                            fillOpacity={1}
-                            fill="url(#colorExpense)"
-                        />
+                    <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid {...GRID} />
+                        <XAxis dataKey="displayDate" {...AXIS} minTickGap={16} />
+                        <YAxis {...AXIS} width={64} tickFormatter={shortMoney} />
+                        <Tooltip {...TOOLTIP} formatter={(value: number | undefined) => formatCurrency(value ?? 0)} />
+                        <Legend verticalAlign="top" align="left" iconType="circle" iconSize={10} height={32} formatter={(value) => <span className="text-sm text-muted-foreground">{value}</span>} />
+                        <Area type="linear" dataKey="income" name="Ingresos" stroke={INCOME_COLOR} strokeWidth={2.5} fill={INCOME_COLOR} fillOpacity={0.1} dot={data.length === 1} activeDot={{ r: 5 }} />
+                        <Area type="linear" dataKey="expense" name="Gastos" stroke={EXPENSE_COLOR} strokeWidth={2.5} fill={EXPENSE_COLOR} fillOpacity={0.1} dot={data.length === 1} activeDot={{ r: 5 }} />
                     </AreaChart>
                 </ResponsiveContainer>
             </div>

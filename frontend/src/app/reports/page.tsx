@@ -67,7 +67,7 @@ export default async function ReportsPage() {
                     <div className="relative z-10">
                         <div className="flex items-center space-x-3 mb-6 opacity-80">
                             <FileText size={20} />
-                            <Typography variant="small" className="font-black uppercase tracking-widest text-xs">Resumen Mensual</Typography>
+                            <Typography variant="small" className="font-black uppercase tracking-widest text-xs">Resumen Mensual · familiar y personal</Typography>
                         </div>
 
                         <div className="grid grid-cols-2 gap-8 mb-8">

@@ -9,7 +9,15 @@ import { fetchWithAuth } from "./client";
  * de caja) se calcula en el servidor; aquí solo se tipa y se transporta.
  */
 
-export type InsightsScope = "family" | "personal";
+/** `family` = compartidas + las personales del usuario; `joint` = solo compartidas. */
+export type InsightsScope = "family" | "joint" | "personal";
+
+export interface MemberSavings {
+    user_id: string | null;
+    member: string;
+    amount: number;
+    percent: number;
+}
 
 export type BudgetStatus = "ok" | "warning" | "critical";
 
@@ -136,6 +144,8 @@ export function monthlyEquivalent(amount: number, cadence: RecurringCadence | st
 }
 
 export const insightsApi = {
+    /** Aporte de cada miembro al ahorro familiar. */
+    getSavings: (): Promise<MemberSavings[]> => fetchWithAuth("/insights/savings"),
     /**
      * `GET /insights/?scope=family|personal&month=YYYY-MM`
      * Es solo lectura: si la base de datos falla, el backend responde con

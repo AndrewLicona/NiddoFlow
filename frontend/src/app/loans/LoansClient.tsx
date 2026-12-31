@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock, Handshake, PenLine, Plus, X } from "lucide-react";
+import { Handshake, PenLine, Plus } from "lucide-react";
 import { useFamilyLoans } from "@/hooks/useFamilyLoans";
 import type { FamilyLoan } from "@/lib/api/familyLoans.api";
 import { formatCurrency } from "@/utils/format";
@@ -9,7 +9,8 @@ import { formatDay } from "@/utils/date";
 import { Button } from "@/components/ui/atoms/Button";
 import { EmptyState, ListError, ListSkeleton } from "@/components/ui/molecules/ListState";
 import { LoanForm, LoanTerms, PayLoan, SignLoan } from "./LoanDialogs";
-import { SignatureDrawing } from "./SignaturePad";
+import { PaymentReceipts } from "./PaymentReceipts";
+import { SignatureList } from "./SignatureList";
 
 type Dialog = { kind: "new" } | { kind: "sign" | "pay"; loan: FamilyLoan } | null;
 
@@ -106,20 +107,7 @@ function LoanCard({ loan, onSign, onPay }: { loan: FamilyLoan; onSign: () => voi
                 <summary className="cursor-pointer py-2 font-semibold text-primary">Condiciones, firmas y pagos</summary>
                 <div className="mt-2 space-y-4">
                     <LoanTerms loan={loan} />
-                    <ul className="grid gap-2 sm:grid-cols-2">
-                        {loan.signatures.map(item => (
-                            <li key={item.user_id} className="rounded-2xl border border-foreground/10 p-3">
-                                <p className="flex items-center gap-2 font-semibold">
-                                    {item.rejected_at ? <X size={15} className="text-rose-500" aria-hidden="true" /> : item.signed_at ? <Check size={15} className="text-emerald-600" aria-hidden="true" /> : <Clock size={15} className="text-muted-foreground" aria-hidden="true" />}
-                                    <span className="truncate">{item.name}</span>
-                                </p>
-                                {item.signature && <SignatureDrawing path={item.signature} className="h-16 w-full" />}
-                                <p className="text-xs text-muted-foreground">
-                                    {item.rejected_at ? "Rechazó el préstamo" : item.signed_at ? `Firmó el ${new Date(item.signed_at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })}` : "Falta su firma"}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
+                    <SignatureList signatures={loan.signatures} />
                     {(isActive || loan.status === "paid") && (
                         <ul aria-label="Cuotas" className="divide-y divide-foreground/10 rounded-2xl border border-foreground/10 px-4">
                             {loan.schedule.map(item => (
@@ -142,6 +130,8 @@ function LoanCard({ loan, onSign, onPay }: { loan: FamilyLoan; onSign: () => voi
                     )}
                 </div>
             </details>
+
+            <PaymentReceipts loanId={loan.id} />
 
             {(loan.can_sign || canDecline || (isActive && loan.is_borrower)) && (
                 <div className="mt-3 flex flex-wrap gap-2">

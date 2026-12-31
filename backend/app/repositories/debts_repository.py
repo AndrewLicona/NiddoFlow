@@ -16,17 +16,14 @@ class DebtsRepository(BaseRepository):
     def delete_debt(self, debt_id: str, family_id: str):
         return self.db.table("debts").delete().eq("id", debt_id).eq("family_id", family_id).execute()
 
-    def get_debt_by_id(self, debt_id: str, family_id: str):
-        return self.db.table("debts").select("*").eq("id", debt_id).eq("family_id", family_id).execute()
+    def pay_debt(self, params: dict):
+        return self.db.rpc("pay_family_debt", params).execute().data
 
     def get_default_category(self, name: str):
         return self.db.table("categories").select("id").eq("name", name).eq("is_default", True).execute()
 
     def insert_transaction(self, data: dict):
         return self.db.table("transactions").insert(data).execute()
-
-    def get_account_balance(self, account_id: str):
-        return self.db.table("accounts").select("balance").eq("id", account_id).execute()
 
     # Nota: el saldo de la cuenta NO se actualiza desde el codigo. Lo mantiene
     # el trigger de la base de datos `sync_account_balances_on_transaction_change`.

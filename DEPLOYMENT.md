@@ -26,6 +26,8 @@ Las siguientes migraciones de 2026-10-30 son necesarias:
 
 Para habilitar tarjetas de crédito, aplica después `supabase/migrations/20261210200143_credit_cards.sql` desde el SQL Editor o una conexión directa, antes de desplegar el frontend actualizado. La migración conserva las cuentas, los saldos y los movimientos existentes. Las cuentas anteriores reciben el tipo predeterminado `cash`. En el entorno desechable, `scripts/verify_schema_in_docker.py` comprueba también compras, abonos, reintentos y reversiones.
 
+Para los préstamos familiares, los recibos firmados y la gráfica de ahorro por persona, aplica en este orden `supabase/migrations/20261228_family_loans.sql` y `supabase/migrations/20261230_payment_receipts.sql` **antes** de desplegar: sin la segunda fallan los pagos de deudas.
+
 Las nuevas funcionalidades (productos de factura con categoría, categorías
 propias, lista de necesidades, metas, cuentas del hogar, importador bancario)
 usan **columnas y tablas nuevas**. En una base que aún no tenga la migración,

@@ -4,6 +4,8 @@ import React, { useState, useRef, useMemo } from 'react';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useFamily } from '@/hooks/useFamily';
+import { Segmented } from '@/components/ui/molecules/Segmented';
+import { SCOPE_OPTIONS, selectScope, type AccountScope } from '@/utils/accountScope';
 import BalanceLineChart from './BalanceLineChart';
 import IncomeExpenseBarChart from './IncomeExpenseBarChart';
 import CategoryBarChart from './CategoryBarChart';
@@ -30,6 +32,8 @@ interface Profile {
 interface Transaction {
     id: string;
     amount: number;
+    account_id: string;
+    target_account_id?: string | null;
     user_id?: string;
     user_name?: string;
     category?: string;
@@ -47,14 +51,10 @@ const ChartsPage: React.FC = () => {
     const { transactions: fetchedTransactions } = useTransactions({ scope: 'family' });
     const { members } = useFamily();
 
-    const accounts = useMemo<Account[]>(
-        () => (fetchedAccounts || []) as unknown as Account[],
-        [fetchedAccounts]
-    );
-
-    const transactions = useMemo<Transaction[]>(
-        () => (fetchedTransactions || []) as unknown as Transaction[],
-        [fetchedTransactions]
+    const [scope, setScope] = useState<AccountScope>('joint');
+    const { accounts, transactions } = useMemo(
+        () => selectScope(fetchedAccounts as Account[], fetchedTransactions as Transaction[], scope),
+        [fetchedAccounts, fetchedTransactions, scope]
     );
 
     const profiles = useMemo<Profile[]>(
@@ -100,7 +100,7 @@ const ChartsPage: React.FC = () => {
         { id: 'balanceLine', title: 'Balance Acumulado', component: <BalanceLineChart accounts={accounts} transactions={transactions} /> },
         { id: 'incomeExpenseBar', title: 'Flujo de Caja', component: <IncomeExpenseBarChart transactions={transactions} /> },
         { id: 'categoryBar', title: 'Ranking de Gastos', component: <CategoryBarChart transactions={transactions} /> },
-        { id: 'expensesArea', title: 'Tendencia de Gastos', component: <ExpensesAreaChart transactions={transactions} /> },
+        { id: 'expensesArea', title: 'Gasto frente al mes anterior', component: <ExpensesAreaChart transactions={transactions} /> },
         { id: 'userExpenses', title: 'Gastos por Integrante', component: <UserExpensesPieChart transactions={transactions} profiles={profiles} /> },
     ].filter(item => visibleCharts.includes(item.id));
 
@@ -123,6 +123,8 @@ const ChartsPage: React.FC = () => {
                         </div>
                     }
                 />
+
+                <Segmented label="Cuentas de las gráficas" value={scope} options={SCOPE_OPTIONS} onChange={setScope} />
 
                 <main className="flex-1 flex flex-col justify-center relative min-h-[500px]">
                     <div

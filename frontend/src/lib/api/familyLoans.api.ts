@@ -1,4 +1,5 @@
 import { fetchWithAuth } from "./client";
+import type { Signature } from "./paymentReceipts.api";
 
 export type LoanStatus = "pending" | "active" | "paid" | "rejected" | "cancelled";
 export type LoanFrequency = "weekly" | "biweekly" | "monthly";
@@ -28,7 +29,7 @@ export interface FamilyLoan {
     remaining: number;
     overdue: number;
     schedule: { number: number; due_date: string; amount: number; paid: number }[];
-    signatures: { user_id: string; name: string; signature: string | null; signed_at: string | null; rejected_at: string | null }[];
+    signatures: Signature[];
     payments: { id: string; amount: number; paid_on: string }[];
 }
 

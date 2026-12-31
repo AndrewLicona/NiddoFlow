@@ -9,6 +9,9 @@ import { MoneyInput } from '@/components/ui/molecules/MoneyField';
 import { SelectField } from '@/components/ui/molecules/SelectField';
 import { TrendingUp, AlertCircle, Info, Printer, Calendar, Share2, Filter, RotateCcw } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
+import { useAccounts } from '@/hooks/useAccounts';
+import { Segmented } from '@/components/ui/molecules/Segmented';
+import { SCOPE_OPTIONS, selectScope, type AccountScope } from '@/utils/accountScope';
 import ExpenseCategoryDonutChart from '@/app/dashboard/charts/ExpenseCategoryDonutChart';
 import UserExpensesPieChart from '@/app/dashboard/charts/UserExpensesPieChart';
 
@@ -17,6 +20,8 @@ interface Transaction {
     amount: number;
     type: 'income' | 'expense' | 'transfer';
     date: string;
+    account_id: string;
+    target_account_id?: string | null;
     description: string;
     category_name?: string;
     user_id?: string;
@@ -28,7 +33,11 @@ interface Props {
     transactions: Transaction[];
 }
 
-export default function ReportsClient({ transactions }: Props) {
+export default function ReportsClient({ transactions: allTransactions }: Props) {
+    // El reporte se imprime y se comparte: por defecto, sin gastos personales.
+    const [scope, setScope] = useState<AccountScope>('joint');
+    const { accounts } = useAccounts();
+    const transactions = useMemo(() => selectScope(accounts, allTransactions, scope).transactions, [accounts, allTransactions, scope]);
     const reportRef = useRef<HTMLDivElement>(null);
 
     // Date Range State
@@ -166,7 +175,7 @@ export default function ReportsClient({ transactions }: Props) {
     }, [filteredTransactions, startDate, endDate]);
 
     const shareReport = async () => {
-        const text = `📊 *Reporte NiddoFlow (${new Date(startDate).toLocaleDateString()} - ${new Date(endDate).toLocaleDateString()})*\n\n` +
+        const text = `📊 *Reporte ${scope === 'joint' ? 'familiar' : 'personal'} NiddoFlow (${new Date(startDate).toLocaleDateString()} - ${new Date(endDate).toLocaleDateString()})*\n\n` +
             `💰 Ingresos: ${formatCurrency(insights.income)}\n` +
             `💸 Gastos: ${formatCurrency(insights.expense)}\n` +
             `⚖️ Balance: ${formatCurrency(insights.balance)}\n\n` +
@@ -386,6 +395,12 @@ export default function ReportsClient({ transactions }: Props) {
             `}</style>
 
             {/* Config & Actions */}
+            <section className="config-section">
+                <Segmented label="Cuentas del reporte" value={scope} options={SCOPE_OPTIONS} onChange={setScope} />
+                <p className="mt-2 text-xs text-muted-foreground">
+                    {scope === 'joint' ? 'El reporte usa solo cuentas compartidas.' : 'El reporte usa solo tus cuentas personales.'}
+                </p>
+            </section>
             <section className="config-section grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card variant="flat" className="p-6 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-slate-900/50 dark:to-slate-800/50 border-blue-100 dark:border-slate-700">
                     <Typography variant="h3" className="flex items-center gap-2 mb-4 text-blue-800 dark:text-blue-300">

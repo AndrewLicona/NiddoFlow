@@ -6,19 +6,24 @@ Bienvenido a **NiddoFlow**, tu sistema de gestión financiera familiar. Este man
 
 ## 🚀 1. Préstamos y Deudas (¡Nuevo!)
 
+*   **Préstamos familiares**: dinero que se prestan **entre ustedes**. Tiene cuotas, intereses y mora, y no se entrega hasta que firman todos.
+*   **Deudas**: lo que deben, o les deben, personas y empresas **de afuera** (un amigo, el banco, una factura).
+
+Cada pago, de cualquiera de los dos, crea un **recibo que firma toda la familia**. El pago queda registrado aunque falten firmas.
+
 Hemos separado los "Préstamos de Dinero" de las "Cuentas por Pagar" para que tus reportes sean exactos.
 
 ### 💵 Modo: Préstamo (Dinero)
 Úsalo cuando prestas dinero en efectivo o te prestan a ti.
-*   **Ir a**: Menú Deudas -> Botón "Agregar Registro" -> Pestaña **"💵 Préstamo"**.
+*   **Ir a**: Menú Deudas -> Botón "Agregar Registro" -> Pestaña **"💵 Dinero prestado"**.
 *   **¿Cómo funciona?**:
-    *   Si **TÚ prestas** dinero a alguien: Elige "Préstamo Otorgado (Yo presté)".
-    *   Si **TE prestan** dinero a ti: Elige "Préstamo Recibido (Me prestaron)".
+    *   Si **TÚ prestas** dinero a alguien: Elige "Yo presté".
+    *   Si **TE prestan** dinero a ti: Elige "Me prestaron".
 *   **Categoría**: ¡Es automática! No tienes que elegir nada, el sistema lo asigna correctamente para no mezclarlo con tus gastos de comida o servicios.
 
 ### 🧾 Modo: Cuenta por Pagar (Facturas)
 Úsalo para recibos de luz, agua, tarjetas de crédito o ventas pendientes.
-*   **Ir a**: Menú Deudas -> Botón "Agregar Registro" -> Pestaña **"🧾 Cuenta por Pagar"**.
+*   **Ir a**: Menú Deudas -> Botón "Agregar Registro" -> Pestaña **"🧾 Factura o compra"**.
 *   **¿Cómo funciona?**:
     *   **Debo Pagar**: Para facturas que tienes pendiente pagar.
     *   **Me Deben**: Para dinero que te deben por una venta o servicio.

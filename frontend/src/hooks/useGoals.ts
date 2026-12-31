@@ -42,6 +42,8 @@ export function useGoals() {
         mutationFn: ({ id, data }: { id: string; data: GoalContributionPayload }) =>
             goalsApi.contribute(id, data),
         onSuccess: () => {
+            // El aporte también es un movimiento y cuenta en el ahorro familiar.
+            ["accounts", "transactions", "insights", "dashboard"].forEach(key => queryClient.invalidateQueries({ queryKey: [key] }));
             queryClient.invalidateQueries({ queryKey: ["goals"] });
         },
     });

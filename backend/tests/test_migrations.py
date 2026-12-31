@@ -38,6 +38,8 @@ MIGRATION_ONLY_TABLES = (
     "family_loans",
     "family_loan_signatures",
     "family_loan_payments",
+    "payment_receipts",
+    "payment_receipt_signatures",
 )
 
 # Columnas nuevas que el codigo de la aplicacion necesita.

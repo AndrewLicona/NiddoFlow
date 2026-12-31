@@ -1,97 +1,56 @@
 'use client';
 
-import React from 'react';
-import {
-    AreaChart,
-    Area,
-    XAxis,
-    YAxis,
-    Tooltip,
-    CartesianGrid,
-    ResponsiveContainer,
-} from 'recharts';
-import { EXPENSE_COLOR } from '../lib/chartColors';
+import { useMemo } from 'react';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { formatCurrency } from '@/utils/format';
+import { localDate } from '@/utils/date';
+import { EXPENSE_COLOR, OTHER_COLOR } from '../lib/chartColors';
+import { AXIS, GRID, TOOLTIP, shortMoney } from '../lib/chartStyle';
+import { ChartMessage } from './ChartMessage';
 
-interface Transaction {
-    id: string;
-    amount: number;
-    category?: string;
-    date: string; // ISO string
-    type: 'income' | 'expense' | 'transfer';
-}
+interface Transaction { amount: number; date: string; type: 'income' | 'expense' | 'transfer' }
 
-interface Props {
-    transactions: Transaction[];
-}
+/** Gasto acumulado día a día: este mes frente al anterior. */
+const buildData = (transactions: Transaction[]) => {
+    const now = new Date();
+    const today = now.getDate();
+    const thisMonth = localDate(now).slice(0, 7);
+    const lastMonth = localDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7);
+    const lastMonthDays = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+    const days = Math.max(lastMonthDays, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
 
-const buildAreaData = (transactions: Transaction[]) => {
-    const sorted = [...transactions]
-        .filter(t => t.type === 'expense')
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    let cumulative = 0;
-    const data: { date: string; amount: number }[] = [];
-    sorted.forEach((tx) => {
-        cumulative += tx.amount;
-        data.push({ date: tx.date.slice(0, 10), amount: cumulative });
+    const spent: Record<string, number> = {};
+    for (const tx of transactions) {
+        if (tx.type !== 'expense') continue;
+        const day = tx.date.slice(0, 10);
+        spent[day] = (spent[day] ?? 0) + Number(tx.amount);
+    }
+    let current = 0;
+    let previous = 0;
+    return Array.from({ length: days }, (_, index) => {
+        const day = index + 1;
+        const suffix = String(day).padStart(2, '0');
+        current += spent[`${thisMonth}-${suffix}`] ?? 0;
+        previous += spent[`${lastMonth}-${suffix}`] ?? 0;
+        return { day, current: day <= today ? current : null, previous: day <= lastMonthDays ? previous : null };
     });
-    return data;
 };
 
-const ExpensesAreaChart: React.FC<Props> = ({ transactions }) => {
-    const data = React.useMemo(() => buildAreaData(transactions), [transactions]);
-
-    const formatCurrency = (value: number) => {
-        return new Intl.NumberFormat('es-CO', {
-            style: 'currency',
-            currency: 'COP',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
-        }).format(value);
-    };
+export default function ExpensesAreaChart({ transactions }: { transactions: Transaction[] }) {
+    const data = useMemo(() => buildData(transactions), [transactions]);
+    if (!data.some(row => row.current || row.previous)) return <ChartMessage>No hay gastos este mes ni el anterior.</ChartMessage>;
 
     return (
-        <div className="h-full w-full">
-            <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
-                    <defs>
-                        <linearGradient id="colorArea" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor={EXPENSE_COLOR} stopOpacity={0.3} />
-                            <stop offset="95%" stopColor={EXPENSE_COLOR} stopOpacity={0} />
-                        </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.05} />
-                    <XAxis
-                        dataKey="date"
-                        fontSize={8}
-                        tick={{ fill: 'currentColor', opacity: 0.4 }}
-                        axisLine={false}
-                        tickLine={false}
-                        className="text-foreground"
-                    />
-                    <YAxis hide />
-                    <Tooltip
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), 'Gastos']}
-                        contentStyle={{
-                            borderRadius: '12px',
-                            border: '1px solid var(--border)',
-                            backgroundColor: 'var(--card)',
-                            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                            color: 'var(--foreground)'
-                        }}
-                        itemStyle={{ color: 'var(--foreground)' }}
-                    />
-                    <Area
-                        type="monotone"
-                        dataKey="amount"
-                        stroke={EXPENSE_COLOR}
-                        strokeWidth={3}
-                        fillOpacity={1}
-                        fill="url(#colorArea)"
-                    />
-                </AreaChart>
-            </ResponsiveContainer>
-        </div>
+        <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid {...GRID} />
+                <XAxis dataKey="day" {...AXIS} minTickGap={24} />
+                <YAxis {...AXIS} width={64} tickFormatter={shortMoney} />
+                <Tooltip {...TOOLTIP} labelFormatter={day => `Hasta el día ${day}`} formatter={(value: number | undefined) => formatCurrency(value ?? 0)} />
+                <Legend verticalAlign="top" align="left" iconType="plainline" height={32} formatter={value => <span className="text-sm text-muted-foreground">{value}</span>} />
+                <Line dataKey="current" name="Este mes" type="linear" stroke={EXPENSE_COLOR} strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} />
+                <Line dataKey="previous" name="Mes anterior" type="linear" stroke={OTHER_COLOR} strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} />
+            </LineChart>
+        </ResponsiveContainer>
     );
-};
-
-export default ExpensesAreaChart;
+}

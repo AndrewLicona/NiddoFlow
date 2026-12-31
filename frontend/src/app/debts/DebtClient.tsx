@@ -12,6 +12,7 @@ import { uploadReceiptFile } from '@/utils/receipts';
 import { useDebts } from '@/hooks/useDebts';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCategories } from '@/hooks/useCategories';
+import { PaymentReceipts } from '@/app/loans/PaymentReceipts';
 
 interface Debt {
     id: string;
@@ -38,6 +39,10 @@ export default function DebtClient() {
         categoryId: '',
         description: ''
     });
+    // El mismo id en cada reintento evita pagar dos veces.
+    const [paymentId, setPaymentId] = useState('');
+    // La cuenta vinculada puede ser la personal de otro miembro: en ese caso se elige otra.
+    const hasLinkedAccount = accounts.some((acc: any) => acc.id === payingDebt?.account_id);
     const [recordType, setRecordType] = useState<'loan' | 'invoice'>('loan');
     const [newDebt, setNewDebt] = useState({
         description: '',
@@ -134,11 +139,11 @@ export default function DebtClient() {
         try {
             const amount = parseFloat(formData.get('amount') as string);
             const data = {
+                id: paymentId,
                 amount: amount,
                 accountId: formData.get('accountId') as string,
-                categoryId: formData.get('categoryId') as string,
+                categoryId: (formData.get('categoryId') as string) || null,
                 description: (formData.get('description') as string) || `Pago de deuda: ${payingDebt.description}`,
-                type: payingDebt.type,
                 receiptUrl: receiptUrl
             };
 
@@ -158,7 +163,7 @@ export default function DebtClient() {
     };
 
     const handleDeleteDebt = async (id: string) => {
-        if (!confirm('¿Estás seguro de eliminar este registro?')) return;
+        if (!confirm('¿Estás seguro de eliminar este registro? También se borran sus recibos firmados.')) return;
         try {
             await deleteDebtMutation.mutateAsync(id);
         } catch (error) {
@@ -227,14 +232,14 @@ export default function DebtClient() {
                             onClick={() => setRecordType('loan')}
                             className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'loan' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
                         >
-                            💵 Préstamo (Dinero)
+                            💵 Dinero prestado
                         </button>
                         <button
                             type="button"
                             onClick={() => setRecordType('invoice')}
                             className={`flex-1 py-2 px-4 rounded-lg text-sm font-bold transition-all ${recordType === 'invoice' ? 'bg-card text-foreground shadow-sm' : 'text-foreground/50 hover:text-foreground/80'}`}
                         >
-                            🧾 Cuenta por Pagar (Factura)
+                            🧾 Factura o compra
                         </button>
                     </div>
 
@@ -270,8 +275,8 @@ export default function DebtClient() {
                         >
                             {recordType === 'loan' ? (
                                 <>
-                                    <option value="to_pay">Préstamo Otorgado (Salida - Yo presté)</option>
-                                    <option value="to_receive">Préstamo Recibido (Entrada - Me prestaron)</option>
+                                    <option value="to_pay">Me prestaron (entra dinero y lo debo)</option>
+                                    <option value="to_receive">Yo presté (sale dinero y me lo deben)</option>
                                 </>
                             ) : (
                                 <>
@@ -301,18 +306,21 @@ export default function DebtClient() {
                             </InputField>
                         )}
 
-                        <InputField
-                            label="Cuenta del Movimiento (Opcional)"
-                            as="select"
-                            value={newDebt.account_id}
-                            name="account_id"
-                            onChange={(e) => setNewDebt({ ...newDebt, account_id: e.target.value })}
-                        >
-                            <option value="">Ninguna (No crea transacción)</option>
-                            {accounts.map((acc: any) => (
-                                <option key={acc.id} value={acc.id}>{acc.name}</option>
-                            ))}
-                        </InputField>
+                        {/* Una factura pendiente aún no mueve dinero: la cuenta se elige al pagarla. */}
+                        {recordType === 'loan' && (
+                            <InputField
+                                label="Cuenta del Movimiento (Opcional)"
+                                as="select"
+                                value={newDebt.account_id}
+                                name="account_id"
+                                onChange={(e) => setNewDebt({ ...newDebt, account_id: e.target.value })}
+                            >
+                                <option value="">Ninguna (No crea transacción)</option>
+                                {accounts.map((acc: any) => (
+                                    <option key={acc.id} value={acc.id}>{acc.name}</option>
+                                ))}
+                            </InputField>
+                        )}
                         <InputField
                             label="Fecha Límite (Opcional)"
                             type="date"
@@ -365,14 +373,14 @@ export default function DebtClient() {
                                 name="accountId"
                                 onChange={(e) => setPaymentData({ ...paymentData, accountId: e.target.value })}
                                 required
-                                disabled={!!payingDebt.account_id}
+                                disabled={hasLinkedAccount}
                             >
                                 <option value="">Selecciona una cuenta</option>
                                 {accounts.map((acc: any) => (
                                     <option key={acc.id} value={acc.id}>{acc.name} ({formatCurrency(acc.balance)})</option>
                                 ))}
                             </InputField>
-                            {!!payingDebt.account_id && (
+                            {hasLinkedAccount && (
                                 <div className="flex items-center space-x-2 text-indigo-500 text-xs mt-1 md:col-span-1">
                                     <AlertCircle size={12} />
                                     <span className="font-bold">Cuenta vinculada obligatoria</span>
@@ -470,6 +478,8 @@ export default function DebtClient() {
                                     </div>
                                 )}
                             </div>
+                            <p className="text-sm text-muted-foreground md:col-span-2">Al confirmar se crea un recibo para que lo firme toda la familia.</p>
+                            {payDebtMutation.error && <p role="alert" className="text-sm text-rose-500 md:col-span-2">{payDebtMutation.error.message}</p>}
                             <div className="flex justify-end space-x-4 md:col-span-2 pt-4">
                                 <Button type="button" variant="ghost" onClick={() => setPayingDebt(null)} className="text-foreground/40 hover:text-foreground">
                                     Cancelar
@@ -504,9 +514,9 @@ export default function DebtClient() {
                         <Card
                             key={debt.id}
                             variant={debt.status === 'paid' ? 'flat' : 'elevated'}
-                            className={`group transition-all duration-300 ${debt.status === 'paid' ? 'opacity-40 grayscale-[0.5]' : 'hover:scale-[1.005] hover:shadow-xl'}`}
+                            className={`group transition-all duration-300 ${debt.status === 'paid' ? '' : 'hover:shadow-xl'}`}
                         >
-                            <div className="flex flex-col gap-4 md:gap-6">
+                            <div className={`flex flex-col gap-4 md:gap-6 ${debt.status === 'paid' ? 'opacity-40 grayscale-[0.5]' : ''}`}>
                                 {/* Top Row: Icon, Description and Amount */}
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="flex items-center space-x-4 min-w-0">
@@ -582,11 +592,13 @@ export default function DebtClient() {
                                                 variant="outline"
                                                 size="sm"
                                                 onClick={() => {
+                                                    payDebtMutation.reset();
+                                                    setPaymentId(crypto.randomUUID());
                                                     setPayingDebt(debt);
                                                     setPaymentData({
                                                         ...paymentData,
                                                         amount: debt.remaining_amount.toString(),
-                                                        accountId: debt.account_id || accounts[0]?.id || ''
+                                                        accountId: accounts.find((acc: any) => acc.id === debt.account_id)?.id || accounts[0]?.id || ''
                                                     });
                                                 }}
                                                 className="flex-1 md:flex-none border-emerald-500/20 text-emerald-600 hover:bg-emerald-600 hover:text-white rounded-xl shadow-lg shadow-emerald-500/5 transition-all font-black text-xs h-10 px-6"
@@ -607,6 +619,7 @@ export default function DebtClient() {
                                     </div>
                                 </div>
                             </div>
+                            <PaymentReceipts debtId={debt.id} />
                         </Card>
                     ))
                 )}

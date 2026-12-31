@@ -22,7 +22,7 @@ def get_family_loans_service() -> FamilyLoansService:
 
 
 @contextmanager
-def _rule_errors():
+def rule_errors():
     """Las reglas incumplidas llegan con el código 22023 y un mensaje para el usuario."""
     try:
         yield
@@ -44,7 +44,7 @@ def create_loan(
     user=Depends(get_current_user),
     service: FamilyLoansService = Depends(get_family_loans_service),
 ):
-    with _rule_errors():
+    with rule_errors():
         return service.create(str(user.id), loan)
 
 
@@ -55,7 +55,7 @@ def sign_loan(
     user=Depends(get_current_user),
     service: FamilyLoansService = Depends(get_family_loans_service),
 ):
-    with _rule_errors():
+    with rule_errors():
         return service.sign(str(user.id), str(loan_id), data)
 
 
@@ -65,7 +65,7 @@ def decline_loan(
     user=Depends(get_current_user),
     service: FamilyLoansService = Depends(get_family_loans_service),
 ):
-    with _rule_errors():
+    with rule_errors():
         return service.decline(str(user.id), str(loan_id))
 
 
@@ -76,5 +76,5 @@ def pay_loan(
     user=Depends(get_current_user),
     service: FamilyLoansService = Depends(get_family_loans_service),
 ):
-    with _rule_errors():
+    with rule_errors():
         return service.pay(str(user.id), str(loan_id), payment)

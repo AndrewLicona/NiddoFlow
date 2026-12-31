@@ -9,7 +9,7 @@ export function useFamilyLoans() {
 
     // Firmar puede entregar el dinero, así que también cambian saldos e historial.
     const onSuccess = () => Promise.all(
-        ["family-loans", "accounts", "transactions", "dashboard"].map(key => queryClient.invalidateQueries({ queryKey: [key] }))
+        ["family-loans", "payment-receipts", "accounts", "transactions", "dashboard"].map(key => queryClient.invalidateQueries({ queryKey: [key] }))
     );
 
     return {

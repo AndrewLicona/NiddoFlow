@@ -53,7 +53,9 @@ const SEVERITY_STYLES: Record<AnomalySeverity, { card: string; icon: string }> =
  * y gasto por miembro. El cliente solo renderiza.
  */
 export default function IntelligenceCenter() {
-    const { recurring, anomalies, cashflow, byMember, month, isLoading, isError } = useInsights()
+    const { recurring, anomalies, cashflow, month, isLoading, isError } = useInsights()
+    // Solo cuentas compartidas: los gastos personales no entran en la comparación.
+    const { byMember } = useInsights('joint')
 
     const recurringRows = useMemo(
         () =>
@@ -260,7 +262,7 @@ export default function IntelligenceCenter() {
                 <Card variant="elevated" className="space-y-4">
                     <div className="flex items-center gap-2">
                         <Users size={18} className="text-emerald-500" />
-                        <Typography variant="h3" className="text-foreground font-black">Gasto por miembro</Typography>
+                        <Typography variant="h3" className="text-foreground font-black">Gasto por miembro en cuentas compartidas</Typography>
                     </div>
 
                     {byMember.length === 0 ? (
