@@ -1,16 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import {
-    PieChart,
-    Pie,
-    Cell,
-    ResponsiveContainer,
-    Tooltip,
-    Legend,
-} from 'recharts';
-import { CATEGORY_COLORS as COLORS } from '../lib/chartColors';
-import { formatCurrency } from '@/utils/format';
+import DonutBreakdown from './DonutBreakdown';
 
 interface Transaction {
     id: string;
@@ -50,52 +41,7 @@ const ExpenseCategoryDonutChart: React.FC<Props> = ({ data, transactions }) => {
             .sort((a, b) => b.value - a.value);
     }, [data, transactions]);
 
-    if (chartData.length === 0) {
-        return (
-            <div className="flex h-64 items-center justify-center text-foreground/30 font-medium">
-                No hay gastos para mostrar.
-            </div>
-        );
-    }
-
-    return (
-        <div className="h-full w-full">
-            <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                    <Pie
-                        data={chartData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={45}
-                        outerRadius={65}
-                        paddingAngle={5}
-                        dataKey="value"
-                    >
-                        {chartData.map((_, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} strokeWidth={0} />
-                        ))}
-                    </Pie>
-                    <Tooltip
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), '']}
-                        contentStyle={{
-                            borderRadius: '12px',
-                            border: '1px solid var(--border)',
-                            backgroundColor: 'var(--card)',
-                            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                            color: 'var(--foreground)'
-                        }}
-                        itemStyle={{ color: 'var(--foreground)' }}
-                    />
-                    <Legend
-                        verticalAlign="bottom"
-                        iconType="circle"
-                        wrapperStyle={{ width: '100%', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px' }}
-                        formatter={(value) => <span className="text-foreground/60 text-[11px] font-bold leading-none">{String(value).length > 20 ? String(value).substring(0, 20) + '...' : value}</span>}
-                    />
-                </PieChart>
-            </ResponsiveContainer>
-        </div>
-    );
+    return <DonutBreakdown data={chartData} empty="No hay gastos para mostrar." />;
 };
 
 export default ExpenseCategoryDonutChart;

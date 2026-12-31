@@ -11,7 +11,11 @@ import {
     CartesianGrid,
     ResponsiveContainer,
 } from 'recharts';
+import { Segmented } from '@/components/ui/molecules/Segmented';
+import { formatCurrency } from '@/utils/format';
 import { EXPENSE_COLOR, INCOME_COLOR } from '../lib/chartColors';
+import { AXIS, GRID, TOOLTIP, shortDate, shortMoney } from '../lib/chartStyle';
+import { ChartMessage } from './ChartMessage';
 
 interface Transaction {
     id: string;
@@ -28,6 +32,7 @@ interface Props {
 const aggregateMonthly = (transactions: Transaction[]) => {
     const map: Record<string, { income: number; expense: number }> = {};
     transactions.forEach((tx) => {
+        if (tx.type === 'transfer') return; // no es ingreso ni gasto
         const month = tx.date.slice(0, 7); // YYYY-MM
         if (!map[month]) {
             map[month] = { income: 0, expense: 0 };
@@ -49,6 +54,7 @@ const aggregateDaily = (transactions: Transaction[]) => {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     transactions.forEach((tx) => {
+        if (tx.type === 'transfer') return; // no es ingreso ni gasto
         const txDate = new Date(tx.date);
         if (txDate >= thirtyDaysAgo) {
             const day = tx.date.slice(0, 10); // YYYY-MM-DD
@@ -67,15 +73,6 @@ const aggregateDaily = (transactions: Transaction[]) => {
         .sort((a, b) => a.label.localeCompare(b.label));
 };
 
-const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('es-CO', {
-        style: 'currency',
-        currency: 'COP',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-    }).format(value);
-};
-
 const IncomeExpenseBarChart: React.FC<Props> = ({ transactions }) => {
     const [view, setView] = useState<'daily' | 'monthly'>('daily');
 
@@ -84,70 +81,22 @@ const IncomeExpenseBarChart: React.FC<Props> = ({ transactions }) => {
     }, [transactions, view]);
 
     return (
-        <div className="flex flex-col h-full">
-            <div className="flex justify-center mb-6 space-x-2">
-                <button
-                    onClick={() => setView('daily')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${view === 'daily'
-                        ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30'
-                        : 'bg-foreground/5 text-foreground/60 hover:bg-foreground/10'
-                        }`}
-                >
-                    Diario
-                </button>
-                <button
-                    onClick={() => setView('monthly')}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${view === 'monthly'
-                        ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30'
-                        : 'bg-foreground/5 text-foreground/60 hover:bg-foreground/10'
-                        }`}
-                >
-                    Mensual
-                </button>
-            </div>
-
-            <div className="flex-1 min-h-0">
-                <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.05} />
-                        <XAxis
-                            dataKey="label"
-                            fontSize={8}
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fill: 'currentColor', opacity: 0.4 }}
-                            tickFormatter={(val) => view === 'daily' ? val.slice(8, 10) : val.slice(5, 7)}
-                            className="text-foreground"
-                        />
-                        <YAxis
-                            fontSize={8}
-                            axisLine={false}
-                            tickLine={false}
-                            tick={{ fill: 'currentColor', opacity: 0.4 }}
-                            tickFormatter={(val) => `$${(val / 1000).toFixed(0)}k`}
-                            className="text-foreground"
-                        />
-                        <Tooltip
-                            formatter={(value: number | undefined) => [formatCurrency(value ?? 0), '']}
-                            contentStyle={{
-                                borderRadius: '12px',
-                                border: '1px solid var(--border)',
-                                backgroundColor: 'var(--card)',
-                                boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                                color: 'var(--foreground)'
-                            }}
-                            itemStyle={{ color: 'var(--foreground)' }}
-                        />
-                        <Legend
-                            verticalAlign="top"
-                            align="right"
-                            iconType="circle"
-                            formatter={(value) => <span className="text-foreground/60 text-[10px] font-bold uppercase tracking-wider">{value}</span>}
-                        />
-                        <Bar dataKey="income" name="Ingresos" fill={INCOME_COLOR} radius={[4, 4, 0, 0]} barSize={12} />
-                        <Bar dataKey="expense" name="Gastos" fill={EXPENSE_COLOR} radius={[4, 4, 0, 0]} barSize={12} />
-                    </BarChart>
-                </ResponsiveContainer>
+        <div className="flex h-full flex-col gap-4">
+            <Segmented label="Agrupar por" value={view} onChange={setView} options={[{ value: 'daily', label: 'Últimos 30 días' }, { value: 'monthly', label: 'Por mes' }]} />
+            <div className="min-h-0 flex-1">
+                {data.length === 0 ? <ChartMessage>No hay ingresos ni gastos en este período.</ChartMessage> : (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={data} margin={{ top: 0, right: 8, left: 0, bottom: 0 }} barGap={2}>
+                            <CartesianGrid {...GRID} />
+                            <XAxis dataKey="label" {...AXIS} minTickGap={16} tickFormatter={shortDate} />
+                            <YAxis {...AXIS} width={64} tickFormatter={shortMoney} />
+                            <Tooltip {...TOOLTIP} labelFormatter={label => shortDate(String(label))} formatter={(value: number | undefined) => formatCurrency(value ?? 0)} />
+                            <Legend verticalAlign="top" align="left" iconType="circle" iconSize={10} height={32} formatter={(value) => <span className="text-sm text-muted-foreground">{value}</span>} />
+                            <Bar dataKey="income" name="Ingresos" fill={INCOME_COLOR} radius={[4, 4, 0, 0]} maxBarSize={24} />
+                            <Bar dataKey="expense" name="Gastos" fill={EXPENSE_COLOR} radius={[4, 4, 0, 0]} maxBarSize={24} />
+                        </BarChart>
+                    </ResponsiveContainer>
+                )}
             </div>
         </div>
     );

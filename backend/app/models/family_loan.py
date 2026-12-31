@@ -1,9 +1,13 @@
 from datetime import date
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
+
+
+# Trazo de la firma como ruta SVG. El patrón impide guardar otra cosa.
+SignatureStroke = Annotated[str, Field(min_length=20, max_length=20000, pattern=r'^(?:[ML]\d{1,3} \d{1,3})+$')]
 
 
 class FamilyLoanCreate(BaseModel):
@@ -28,8 +32,7 @@ class FamilyLoanCreate(BaseModel):
 
 
 class FamilyLoanSignature(BaseModel):
-    # Trazo de la firma como ruta SVG. El patrón impide guardar otra cosa.
-    signature: str = Field(min_length=20, max_length=20000, pattern=r'^(?:[ML]\d{1,3} \d{1,3})+$')
+    signature: SignatureStroke
     # Solo lo envía quien recibe el préstamo.
     borrower_account_id: Optional[UUID] = None
 

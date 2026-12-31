@@ -286,6 +286,16 @@ body {
   color: var(--foreground);
 }
 
+/*
+ * Al tocar una gráfica, el navegador la rodeaba con un marco blanco. Con el teclado
+ * la posición la sigue mostrando el globo de datos.
+ */
+.recharts-wrapper,
+.recharts-wrapper * {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Lectura de comprobantes: haz de luz sobre la foto y campos por completar. */
 @keyframes receipt-beam {
   from { transform: translateY(-100%); }

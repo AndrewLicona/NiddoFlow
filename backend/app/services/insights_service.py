@@ -188,7 +188,7 @@ class InsightsService(BaseService):
         month: Optional[str] = None,
     ) -> InsightsResponse:
         scope = (scope or "family").strip().lower()
-        if scope not in ("family", "personal"):
+        if scope not in ("family", "joint", "personal"):
             scope = "family"
 
         year, month_number = parse_month(month)

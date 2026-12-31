@@ -33,13 +33,14 @@ const navItems = [
 
 /**
  * Isla inferior de mobile: los 4 destinos de uso diario mas la accion de
- * registrar. El resto de destinos vive en el sheet de "Más".
+ * registrar. El resto de destinos vive en el sheet de "Más". Va Préstamos y
+ * no Deudas porque necesita la firma de cada miembro.
  */
 const mobileNavItems = [
     { name: 'Inicio', href: '/', icon: Home },
     { name: 'Límites', href: '/budgets', icon: Target },
     { name: 'Añadir movimiento', href: '/transactions/new', icon: Plus, isFab: true },
-    { name: 'Deudas', href: '/debts', icon: Banknote },
+    { name: 'Préstamos', href: '/loans', icon: Handshake },
     { name: 'Más', href: '#', icon: MoreHorizontal, isMore: true },
 ];
 
@@ -49,7 +50,7 @@ const mobileNavItems = [
  * Importar o el Historial.
  */
 const moreItems = [
-    { name: 'Préstamos', href: '/loans', icon: Handshake },
+    { name: 'Deudas', href: '/debts', icon: Banknote },
     { name: 'Recursos', href: '/resources', icon: ShoppingBasket },
     { name: 'Metas', href: '/goals', icon: Flag },
     { name: 'Importar', href: '/import', icon: Landmark },

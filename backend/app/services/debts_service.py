@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import List, Optional
+from app.models.debt import DebtPayment
 from app.services.base import BaseService
 from app.repositories.debts_repository import DebtsRepository
 
@@ -72,52 +73,16 @@ class DebtsService(BaseService):
         self.repository.delete_debt(debt_id, family_id)
         return True
 
-    async def pay_debt(self, user_id: str, debt_id: str, payment_data: dict):
-        profile_res = self.repository.get_user_profile(user_id)
-        if not profile_res.data or not profile_res.data[0].get('family_id'):
-            raise Exception("User not in a family")
-
-        family_id = profile_res.data[0]['family_id']
-        amount = float(payment_data['amount'])
-        account_id = payment_data['accountId']
-        category_id = payment_data.get('categoryId')
-        description = payment_data.get('description')
-        debt_type = payment_data['type']
-        receipt_url = payment_data.get('receiptUrl')
-
-        tx_type = 'expense' if debt_type == 'to_pay' else 'income'
-
-        tx_data = {
-            "family_id": family_id,
-            "user_id": str(user_id),
-            "account_id": str(account_id),
-            "category_id": str(category_id) if category_id else None,
-            "description": f"[{'PAGO DEUDA' if debt_type == 'to_pay' else 'COBRO DEUDA'}] {description or 'Pago de deuda'}",
-            "amount": amount,
-            "type": tx_type,
-            "date": datetime.utcnow().isoformat(),
-            "receipt_url": receipt_url
-        }
-
-        if not tx_data["category_id"]:
-            default_name = 'Préstamos Otorgados' if debt_type == 'to_pay' else 'Préstamos Recibidos'
-            cat_res = self.repository.get_default_category(default_name)
-            if cat_res.data:
-                tx_data["category_id"] = cat_res.data[0]['id']
-
-        self.repository.insert_transaction(tx_data)
-
-        debt_res = self.repository.get_debt_by_id(debt_id, family_id)
-        if not debt_res.data:
-            raise Exception("Debt not found")
-
-        debt = debt_res.data[0]
-        new_remaining = max(0, float(debt['remaining_amount']) - amount)
-        new_status = 'paid' if new_remaining <= 0 else 'active'
-
-        self.repository.update_debt(debt_id, family_id, {
-            "remaining_amount": new_remaining,
-            "status": new_status
+    def pay_debt(self, user_id: str, debt_id: str, payment: DebtPayment):
+        """La base de datos mueve el dinero, baja la deuda y crea el recibo por firmar."""
+        remaining = self.repository.pay_debt({
+            "p_user_id": str(user_id),
+            "p_debt_id": debt_id,
+            "p_account_id": str(payment.accountId),
+            "p_amount": str(payment.amount),
+            "p_payment_id": str(payment.id),
+            "p_category_id": str(payment.categoryId) if payment.categoryId else None,
+            "p_description": payment.description,
+            "p_receipt_url": payment.receiptUrl,
         })
-
-        return {"status": "success", "new_remaining": new_remaining}
+        return {"status": "success", "new_remaining": remaining}

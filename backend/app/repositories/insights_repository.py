@@ -62,6 +62,7 @@ class InsightsRepository(BaseRepository):
         """Cuentas del alcance.
 
         - `personal`: solo cuentas con `user_id` del usuario.
+        - `joint`: solo cuentas compartidas; igual para toda la familia.
         - `family`: cuentas conjuntas (sin user_id) + las cuentas personales
           del propio usuario. Mismo criterio que `transactions_service.py:62-90`.
         """
@@ -89,6 +90,9 @@ class InsightsRepository(BaseRepository):
                 accounts = res.data or []
             except Exception:
                 accounts = []
+
+        if scope == "joint":
+            return [acc for acc in accounts if acc.get("type") == "joint"]
 
         if scope != "personal":
             accounts = [
@@ -254,6 +258,13 @@ class InsightsRepository(BaseRepository):
                 pass
 
         return budgets
+
+    # ------------------------------------------------------------------
+    # Ahorro
+    # ------------------------------------------------------------------
+    def get_savings_by_member(self, user_id: str) -> List[Dict[str, Any]]:
+        """Aporte de cada miembro. Aquí un fallo sí se informa: no es un cero."""
+        return self.db.rpc("family_savings_by_member", {"p_user_id": user_id}).execute().data or []
 
     # ------------------------------------------------------------------
     # Miembros

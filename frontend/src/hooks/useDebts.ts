@@ -28,6 +28,7 @@ export function useDebts() {
     const deleteDebt = useMutation({
         mutationFn: debtsApi.deleteDebt,
         onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["payment-receipts"] });
             queryClient.invalidateQueries({ queryKey: ["debts"] });
         },
     });
@@ -39,6 +40,8 @@ export function useDebts() {
             queryClient.invalidateQueries({ queryKey: ["transactions"] });
             queryClient.invalidateQueries({ queryKey: ["accounts"] });
             queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["insights"] });
+            queryClient.invalidateQueries({ queryKey: ["payment-receipts"] });
         },
     });
 

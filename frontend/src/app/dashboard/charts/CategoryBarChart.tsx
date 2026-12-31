@@ -2,16 +2,10 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    Tooltip,
-    ResponsiveContainer,
-    Cell,
-} from 'recharts';
-import { CATEGORY_COLORS as COLORS } from '../lib/chartColors';
+import { formatCurrency } from '@/utils/format';
+import { BALANCE_COLOR } from '../lib/chartColors';
+import { topWithOthers } from '../lib/chartStyle';
+import { ChartMessage } from './ChartMessage';
 
 interface Transaction {
     id: string;
@@ -53,60 +47,24 @@ const CategoryBarChart: React.FC<Props> = ({ data, transactions }) => {
             .sort((a, b) => b.amount - a.amount);
     }, [data, transactions]);
 
-    const formatCurrency = (value: number) => {
-        return new Intl.NumberFormat('es-CO', {
-            style: 'currency',
-            currency: 'COP',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
-        }).format(value);
-    };
-
-    if (chartData.length === 0) {
-        return (
-            <div className="flex h-64 items-center justify-center text-foreground/30">
-                No hay datos de gastos para mostrar.
-            </div>
-        );
-    }
+    const rows = topWithOthers(chartData.map(item => ({ name: item.category, value: item.amount })));
+    if (!rows.length) return <ChartMessage>No hay gastos para mostrar.</ChartMessage>;
+    const max = Math.max(...rows.map(row => row.value));
 
     return (
-        <div className="h-full w-full">
-            <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                    data={chartData}
-                    layout="vertical"
-                    margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
-                >
-                    <XAxis type="number" hide />
-                    <YAxis
-                        dataKey="category"
-                        type="category"
-                        fontSize={10}
-                        width={80}
-                        tick={{ fill: 'currentColor', opacity: 0.6 }}
-                        className="text-foreground"
-                    />
-                    <Tooltip
-                        formatter={(value: number | undefined) => [formatCurrency(value ?? 0), 'Gastos']}
-                        cursor={{ fill: 'currentColor', opacity: 0.05 }}
-                        contentStyle={{
-                            borderRadius: '12px',
-                            border: '1px solid var(--border)',
-                            backgroundColor: 'var(--card)',
-                            boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                            color: 'var(--foreground)'
-                        }}
-                        itemStyle={{ color: 'var(--foreground)' }}
-                    />
-                    <Bar dataKey="amount" radius={[0, 4, 4, 0]} barSize={20}>
-                        {chartData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                    </Bar>
-                </BarChart>
-            </ResponsiveContainer>
-        </div>
+        <ul className="flex h-full flex-col justify-start gap-3 overflow-y-auto pr-1">
+            {rows.map(row => (
+                <li key={row.name}>
+                    <div className="mb-1 flex justify-between gap-3 text-sm">
+                        <span className="truncate">{row.name}</span>
+                        <strong className="shrink-0 tabular-nums">{formatCurrency(row.value)}</strong>
+                    </div>
+                    <div className="h-2.5 rounded-r bg-foreground/5" aria-hidden="true">
+                        <div className="h-full rounded-r" style={{ width: `${row.value * 100 / max}%`, backgroundColor: BALANCE_COLOR }} />
+                    </div>
+                </li>
+            ))}
+        </ul>
     );
 };
 
