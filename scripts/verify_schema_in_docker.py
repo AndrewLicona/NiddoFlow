@@ -30,6 +30,7 @@ AUTH_STUB_SQL = os.path.join(ROOT, "scripts", "test_auth_stub.sql")
 CREDIT_CARDS_TEST_SQL = os.path.join(ROOT, "scripts", "test_credit_cards.sql")
 FAMILY_LOANS_TEST_SQL = os.path.join(ROOT, "scripts", "test_family_loans.sql")
 PAYMENT_RECEIPTS_TEST_SQL = os.path.join(ROOT, "scripts", "test_payment_receipts.sql")
+DIRECT_ACCESS_TEST_SQL = os.path.join(ROOT, "scripts", "test_direct_access.sql")
 
 IMAGEN = "postgres:16-alpine"
 PUERTO = 55433
@@ -213,6 +214,9 @@ def main() -> int:
 
         ok_receipts, detail = aplicar(NOMBRE, PAYMENT_RECEIPTS_TEST_SQL)
         check("recibos firmados, ahorro por miembro y resumen sin cuentas ajenas", ok_receipts, detail[-500:] if not ok_receipts else "")
+
+        ok_access, detail = aplicar(NOMBRE, DIRECT_ACCESS_TEST_SQL)
+        check("un usuario con sesión no llega a datos ajenos sin el servidor", ok_access, detail[-500:] if not ok_access else "")
 
         print(f"\n== RESULTADO: {ok} OK, {fail} FALLOS ==")
         return 1 if fail else 0

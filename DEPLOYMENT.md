@@ -28,6 +28,8 @@ Para habilitar tarjetas de crédito, aplica después `supabase/migrations/202612
 
 Para los préstamos familiares, los recibos firmados y la gráfica de ahorro por persona, aplica en este orden `supabase/migrations/20261228_family_loans.sql` y `supabase/migrations/20261230_payment_receipts.sql` **antes** de desplegar: sin la segunda fallan los pagos de deudas.
 
+`supabase/migrations/20261231_close_direct_access.sql` va **después** de desplegar la app: impide que un usuario lea o cambie datos de otras familias consultando Supabase directamente. Si vuelves a ejecutar `schema.sql` o una migración anterior, ejecútala otra vez al final.
+
 Las nuevas funcionalidades (productos de factura con categoría, categorías
 propias, lista de necesidades, metas, cuentas del hogar, importador bancario)
 usan **columnas y tablas nuevas**. En una base que aún no tenga la migración,

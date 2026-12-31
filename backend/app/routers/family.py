@@ -37,6 +37,18 @@ async def join_family(
     except Exception as e:
         raise HTTPException(status_code=404, detail=str(e))
 
+@router.get("/invite/{invite_code}")
+def get_invitation(
+    invite_code: str,
+    user = Depends(get_current_user),
+    service: FamilyService = Depends(get_family_service)
+):
+    """Nombre de la familia que invita. No devuelve nada más: quien consulta aún no es miembro."""
+    name = service.get_invitation_name(invite_code)
+    if name is None:
+        raise HTTPException(status_code=404, detail="La invitación no existe")
+    return {"name": name}
+
 @router.post("/leave", response_model=bool)
 async def leave_family(
     user = Depends(get_current_user),
