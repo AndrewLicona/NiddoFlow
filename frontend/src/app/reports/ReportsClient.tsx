@@ -594,7 +594,7 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                                     <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Distribución del Capital</p>
                                 </div>
                                 <div className="h-96 w-full p-4 bg-slate-50/50 rounded-3xl border border-slate-100 flex items-center justify-center">
-                                    <ExpenseCategoryDonutChart transactions={filteredTransactions} />
+                                    <ExpenseCategoryDonutChart transactions={filteredTransactions} showValues />
                                 </div>
                                 <div className="bg-slate-50 p-4 rounded-xl text-sm text-slate-500 font-medium">
                                     <AlertCircle size={14} className="inline mr-1 mb-1" />
@@ -608,7 +608,7 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                                     <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">Participación del Hogar</p>
                                 </div>
                                 <div className="h-96 w-full p-4 bg-slate-50/50 rounded-3xl border border-slate-100 flex items-center justify-center">
-                                    <UserExpensesPieChart transactions={filteredTransactions} />
+                                    <UserExpensesPieChart transactions={filteredTransactions} showValues />
                                 </div>
                                 <div className="bg-slate-50 p-4 rounded-xl text-sm text-slate-500 font-medium">
                                     <Info size={14} className="inline mr-1 mb-1" />

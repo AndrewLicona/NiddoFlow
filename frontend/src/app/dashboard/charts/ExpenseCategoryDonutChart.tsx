@@ -21,9 +21,10 @@ interface Props {
     /** Datos del servidor. Si no se pasan, se calculan desde `transactions`. */
     data?: CategoryDatum[];
     transactions?: Transaction[];
+    showValues?: boolean;
 }
 
-const ExpenseCategoryDonutChart: React.FC<Props> = ({ data, transactions }) => {
+const ExpenseCategoryDonutChart: React.FC<Props> = ({ data, transactions, showValues }) => {
     const chartData = useMemo<CategoryDatum[]>(() => {
         if (data) return [...data].sort((a, b) => b.value - a.value);
 
@@ -41,7 +42,7 @@ const ExpenseCategoryDonutChart: React.FC<Props> = ({ data, transactions }) => {
             .sort((a, b) => b.value - a.value);
     }, [data, transactions]);
 
-    return <DonutBreakdown data={chartData} empty="No hay gastos para mostrar." />;
+    return <DonutBreakdown data={chartData} empty="No hay gastos para mostrar." others="Otras categorías" showValues={showValues} />;
 };
 
 export default ExpenseCategoryDonutChart;
