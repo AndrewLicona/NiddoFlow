@@ -1033,6 +1033,8 @@ class InsightsService(BaseService):
     ) -> InsightsCashflow:
         balance_now = 0.0
         for account in accounts:
+            if account.get("kind") == "credit_card":
+                continue  # el cupo no es dinero disponible
             try:
                 balance_now += float(account.get("balance") or 0)
             except (TypeError, ValueError):

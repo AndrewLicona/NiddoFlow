@@ -66,30 +66,21 @@ class InsightsRepository(BaseRepository):
         - `family`: cuentas conjuntas (sin user_id) + las cuentas personales
           del propio usuario. Mismo criterio que `transactions_service.py:62-90`.
         """
-        accounts: List[Dict[str, Any]] = []
-
+        # Sin Prisma: su modelo de cuentas no incluye los campos de las tarjetas.
+        query = self.db.table("accounts").select("*").eq("family_id", family_id)
+        if scope == "personal":
+            query = query.eq("user_id", user_id)
         try:
-            if scope == "personal":
-                rows = await self.prisma.account.find_many(where={"user_id": user_id})
-            else:
-                rows = await self.prisma.account.find_many(
-                    where={"family_id": family_id}
-                )
-            accounts = [self._to_dict(r) for r in rows]
+            accounts: List[Dict[str, Any]] = query.execute().data or []
         except Exception:
             accounts = []
 
-        if not accounts:
-            try:
-                query = self.db.table("accounts").select("*").eq(
-                    "family_id", family_id
-                )
-                if scope == "personal":
-                    query = query.eq("user_id", user_id)
-                res = query.execute()
-                accounts = res.data or []
-            except Exception:
-                accounts = []
+        # El saldo de una tarjeta es su deuda (`card_balance`); `balance` no es dinero.
+        accounts = [
+            {**acc, "balance": acc.get("card_balance") or 0}
+            if acc.get("kind") == "credit_card" else acc
+            for acc in accounts
+        ]
 
         if scope == "joint":
             return [acc for acc in accounts if acc.get("type") == "joint"]
