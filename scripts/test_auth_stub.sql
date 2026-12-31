@@ -24,3 +24,8 @@ create or replace function auth.uid() returns uuid
 $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+
+-- Supabase da acceso a estos roles a cada tabla nueva de `public`; aquí igual, para que las
+-- pruebas de permisos partan de lo mismo que producción.
+grant usage on schema auth, public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;

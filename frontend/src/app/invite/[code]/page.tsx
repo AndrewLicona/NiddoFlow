@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { joinFamilyByCode } from './actions'
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
+
 
 export default async function InvitePage({ params }: { params: Promise<{ code: string }> }) {
     const supabase = await createClient()
@@ -15,14 +17,13 @@ export default async function InvitePage({ params }: { params: Promise<{ code: s
         redirect(`/login?next=/invite/${code}`)
     }
 
-    // Fetch Family Details to show name
-    const { data: families } = await supabase
-        .from('families')
-        .select('*')
-        .eq('invite_code', code)
-        .limit(1)
-
-    const family = families && families.length > 0 ? families[0] : null
+    // El servidor solo da el nombre: quien abre la invitación aún no es de la familia.
+    const res = await fetch(`${API_URL}/families/invite/${encodeURIComponent(code)}`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: 'no-store'
+    })
+    if (!res.ok && res.status !== 404) throw new Error('No se pudo consultar la invitación')
+    const family: { name: string } | null = res.ok ? await res.json() : null
 
     if (!family) {
         return (

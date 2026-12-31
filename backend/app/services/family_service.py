@@ -33,6 +33,10 @@ class FamilyService(BaseService):
         self.repository.update_user_family(user_id, family['id'])
         return family
 
+    def get_invitation_name(self, invite_code: str):
+        res = self.repository.find_family_by_code(invite_code)
+        return res.data[0]["name"] if res.data else None
+
     async def leave_family(self, user_id: str):
         self.repository.update_user_family(user_id, None)
         return True
