@@ -10,6 +10,9 @@ import { SelectField } from '@/components/ui/molecules/SelectField';
 import { TrendingUp, AlertCircle, Info, Printer, Calendar, Share2, Filter, RotateCcw } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import { useAccounts } from '@/hooks/useAccounts';
+import { useTransactions } from '@/hooks/useTransactions';
+import { summarizeAccounts } from '@/utils/accountBalances';
+import { formatDay, localDate } from '@/utils/date';
 import { Segmented } from '@/components/ui/molecules/Segmented';
 import { SCOPE_OPTIONS, selectScope, type AccountScope } from '@/utils/accountScope';
 import ExpenseCategoryDonutChart from '@/app/dashboard/charts/ExpenseCategoryDonutChart';
@@ -29,21 +32,20 @@ interface Transaction {
     merchant?: string | null;
 }
 
-interface Props {
-    transactions: Transaction[];
-}
-
-export default function ReportsClient({ transactions: allTransactions }: Props) {
+export default function ReportsClient() {
     // El reporte se imprime y se comparte: por defecto, sin gastos personales.
     const [scope, setScope] = useState<AccountScope>('joint');
-    const { accounts } = useAccounts();
-    const transactions = useMemo(() => selectScope(accounts, allTransactions, scope).transactions, [accounts, allTransactions, scope]);
+    // Mismos datos que el inicio y Cuentas, para que los saldos siempre coincidan.
+    const { accounts, isLoading: accountsLoading, error: accountsError } = useAccounts();
+    const { transactions: allTransactions, isLoading: transactionsLoading, error: transactionsError } = useTransactions();
+    const available = summarizeAccounts(accounts, scope);
+    const transactions = useMemo(() => selectScope(accounts, allTransactions as Transaction[], scope).transactions, [accounts, allTransactions, scope]);
     const reportRef = useRef<HTMLDivElement>(null);
 
     // Date Range State
     const today = new Date();
-    const [startDate, setStartDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]);
-    const [endDate, setEndDate] = useState(new Date(today.getFullYear(), today.getMonth() + 1, 0).toISOString().split('T')[0]);
+    const [startDate, setStartDate] = useState(localDate(new Date(today.getFullYear(), today.getMonth(), 1)));
+    const [endDate, setEndDate] = useState(localDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)));
 
     // Filtros adicionales
     const [categoryFilter, setCategoryFilter] = useState('all');
@@ -83,17 +85,14 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
 
     // Filter Data
     const filteredTransactions = useMemo(() => {
-        const start = new Date(startDate);
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-
         const min = minAmount ? Number(minAmount) : null;
         const max = maxAmount ? Number(maxAmount) : null;
         const needle = searchText.trim().toLowerCase();
 
         return transactions.filter(t => {
-            const d = new Date(t.date);
-            if (d < start || d > end) return false;
+            // Se compara el día tal como se guardó, igual que en las gráficas.
+            const day = t.date.slice(0, 10);
+            if ((startDate && day < startDate) || (endDate && day > endDate)) return false;
 
             if (typeFilter !== 'all' && t.type !== typeFilter) return false;
 
@@ -175,10 +174,11 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
     }, [filteredTransactions, startDate, endDate]);
 
     const shareReport = async () => {
-        const text = `📊 *Reporte ${scope === 'joint' ? 'familiar' : 'personal'} NiddoFlow (${new Date(startDate).toLocaleDateString()} - ${new Date(endDate).toLocaleDateString()})*\n\n` +
+        const text = `📊 *Reporte ${scope === 'joint' ? 'familiar' : 'personal'} NiddoFlow (${formatDay(startDate)} - ${formatDay(endDate)})*\n\n` +
             `💰 Ingresos: ${formatCurrency(insights.income)}\n` +
             `💸 Gastos: ${formatCurrency(insights.expense)}\n` +
-            `⚖️ Balance: ${formatCurrency(insights.balance)}\n\n` +
+            `⚖️ Diferencia: ${formatCurrency(insights.balance)}\n` +
+            `🏦 Disponible hoy: ${formatCurrency(available.cash)}\n\n` +
             `🏆 Categoría Top: ${insights.topCategory[0]}\n` +
             `📅 Gasto Diario: ${formatCurrency(insights.dailyAvg)}\n\n` +
             `Generado desde la App.`;
@@ -401,12 +401,33 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                     {scope === 'joint' ? 'El reporte usa solo cuentas compartidas.' : 'El reporte usa solo tus cuentas personales.'}
                 </p>
             </section>
+            <section className="config-section" aria-live="polite">
+                <Card variant="elevated" className="p-6">
+                    {accountsError || transactionsError ? (
+                        <p role="alert" className="text-sm text-muted-foreground">No se pudieron cargar tus cuentas o movimientos. Revisa tu conexión y vuelve a abrir el reporte.</p>
+                    ) : accountsLoading || transactionsLoading ? (
+                        <p className="text-sm text-muted-foreground">Cargando saldos…</p>
+                    ) : (
+                        <>
+                            <p className="text-sm text-muted-foreground">Dinero disponible hoy</p>
+                            <p className="text-3xl font-bold tabular-nums">{formatCurrency(available.cash)}</p>
+                            {available.hasCards && <p className="mt-1 text-sm text-muted-foreground">Deuda en tarjetas: {formatCurrency(available.cardDebt)}</p>}
+                            <dl className="mt-5 space-y-2 border-t border-border pt-4 text-sm">
+                                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Ingresos del período</dt><dd className="font-semibold tabular-nums">{formatCurrency(insights.income)}</dd></div>
+                                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Gastos del período</dt><dd className="font-semibold tabular-nums">{formatCurrency(insights.expense)}</dd></div>
+                                <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Ingresos menos gastos</dt><dd className="font-semibold tabular-nums">{formatCurrency(insights.balance)}</dd></div>
+                            </dl>
+                            <p className="mt-3 text-xs text-muted-foreground">El dinero disponible incluye lo que ya tenías antes del período y las transferencias entre cuentas.</p>
+                        </>
+                    )}
+                </Card>
+            </section>
             <section className="config-section grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card variant="flat" className="p-6 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-slate-900/50 dark:to-slate-800/50 border-blue-100 dark:border-slate-700">
                     <Typography variant="h3" className="flex items-center gap-2 mb-4 text-blue-800 dark:text-blue-300">
                         <Calendar size={18} /> Fecha del Reporte
                     </Typography>
-                    <div className="flex gap-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <InputField label="Desde" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
                         <InputField label="Hasta" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
                     </div>
@@ -545,8 +566,9 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                                 <p className="text-sm font-medium text-slate-400 uppercase tracking-widest">Resumen Financiero Ejecutivo</p>
                             </div>
                             <div className="text-right">
-                                <p className="text-xl font-bold">{new Date(startDate).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }).toUpperCase()}</p>
+                                <p className="text-xl font-bold">{formatDay(startDate)} – {formatDay(endDate)}</p>
                                 <p className="text-xs font-bold text-slate-400 tracking-wider">GENERADO: {new Date().toLocaleDateString()}</p>
+                                <p className="text-sm font-bold mt-1">Disponible hoy: {formatCurrency(available.cash)}</p>
                                 <p className="text-[10px] text-blue-500 font-bold mt-1">ID: REF-{reportId}</p>
                             </div>
                         </div>
@@ -562,7 +584,7 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                                 <p className="text-2xl font-black text-rose-600 tracking-tighter">{formatCurrency(insights.expense)}</p>
                             </div>
                             <div className="col-span-1 p-5 rounded-3xl bg-blue-50 border border-blue-100/50 flex flex-col justify-between">
-                                <p className="text-[10px] font-black uppercase tracking-tighter text-blue-700 opacity-70">Balance Neto</p>
+                                <p className="text-[10px] font-black uppercase tracking-tighter text-blue-700 opacity-70">Ingresos menos gastos</p>
                                 <p className="text-2xl font-black text-blue-600 tracking-tighter">{formatCurrency(insights.balance)}</p>
                             </div>
                             <div className="col-span-1 p-5 rounded-3xl bg-slate-900 text-white flex flex-col justify-between">
@@ -638,13 +660,13 @@ export default function ReportsClient({ transactions: allTransactions }: Props) 
                                     <tbody className="divide-y divide-slate-100">
                                         {filteredTransactions.slice(0, 30).map((t, i) => (
                                             <tr key={i} className="hover:bg-slate-50 transition-colors">
-                                                <td className="p-4 pl-6 text-slate-500 font-medium">{new Date(t.date).toLocaleDateString()}</td>
+                                                <td className="p-4 pl-6 text-slate-500 font-medium">{formatDay(t.date)}</td>
                                                 <td className="p-4">
                                                     <div className="font-bold text-slate-800 truncate max-w-[300px]">{t.description}</div>
                                                     <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest">{t.category_name || 'Sin Categoría'}</div>
                                                 </td>
-                                                <td className={`p-4 pr-6 text-right font-mono font-black border-l border-slate-50/50 ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                                                    {t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount)}
+                                                <td className={`p-4 pr-6 text-right font-mono font-black border-l border-slate-50/50 ${t.type === 'income' ? 'text-emerald-600' : t.type === 'expense' ? 'text-rose-600' : 'text-slate-500'}`}>
+                                                    {t.type === 'income' ? '+' : t.type === 'expense' ? '-' : ''}{formatCurrency(t.amount)}
                                                 </td>
                                             </tr>
                                         ))}

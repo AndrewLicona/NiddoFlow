@@ -14,6 +14,7 @@ from app.repositories.family_loans_repository import FamilyLoansRepository
 from app.repositories.insights_repository import InsightsRepository
 from app.routers import debt, payment_receipts
 from app.services.debts_service import DebtsService
+from app.services.insights_service import InsightsService
 
 USER = str(uuid4())
 STROKE = "M10 10L20 20L30 15L40 40"
@@ -79,15 +80,28 @@ def test_a_broken_payment_rule_explains_why():
     assert (response.status_code, response.json()["detail"]) == (400, "Esta deuda ya está pagada")
 
 
-def test_family_charts_leave_personal_accounts_out():
-    accounts = [{"id": "fund", "type": "joint", "user_id": None}, {"id": "mine", "type": "personal", "user_id": USER},
-                {"id": "theirs", "type": "personal", "user_id": "other"}]
-
-    async def find_many(where):
-        return accounts
-
+def _insights_repository(accounts):
+    query = SimpleNamespace(execute=lambda: SimpleNamespace(data=accounts))
+    query.select = query.eq = lambda *args: query
     repo = InsightsRepository()
-    repo.prisma = SimpleNamespace(account=SimpleNamespace(find_many=find_many))
+    repo.db = SimpleNamespace(table=lambda name: query)
+    return repo
+
+
+def test_family_charts_leave_personal_accounts_out():
+    repo = _insights_repository([
+        {"id": "fund", "type": "joint", "user_id": None}, {"id": "mine", "type": "personal", "user_id": USER},
+        {"id": "theirs", "type": "personal", "user_id": "other"}])
     ids = lambda scope: [a["id"] for a in asyncio.run(repo.get_accounts("family", USER, scope))]
     assert ids("joint") == ["fund"]
     assert ids("family") == ["fund", "mine"]
+
+
+def test_a_credit_card_is_debt_and_never_available_money():
+    repo = _insights_repository([
+        {"id": "bank", "type": "joint", "user_id": None, "kind": "cash", "balance": 1000},
+        {"id": "card", "type": "joint", "user_id": None, "kind": "credit_card", "balance": 700, "card_balance": -50}])
+    accounts = asyncio.run(repo.get_accounts("family", USER, "family"))
+    assert [a["balance"] for a in accounts] == [1000, -50]
+    cashflow = InsightsService(repo)._compute_cashflow(accounts, [], [], 2020, 1)
+    assert cashflow.projected_end_of_month == 1000

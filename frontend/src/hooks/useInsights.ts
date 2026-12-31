@@ -21,7 +21,6 @@ export function useInsights(scope: InsightsScope = "family", month?: string) {
     const { data, isLoading, isError, error, refetch } = useQuery<InsightsResponse>({
         queryKey: ["insights", scope, resolvedMonth],
         queryFn: () => insightsApi.getInsights(scope, resolvedMonth),
-        staleTime: 60_000,
     });
 
     return {

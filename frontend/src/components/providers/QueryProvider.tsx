@@ -9,8 +9,11 @@ export default function QueryProvider({ children }: { children: React.ReactNode 
             new QueryClient({
                 defaultOptions: {
                     queries: {
-                        staleTime: 60 * 1000,
-                        refetchOnWindowFocus: false,
+                        // Al abrir una pantalla o volver a la app se piden los saldos de nuevo:
+                        // otra persona de la familia pudo registrar algo. Los 5 s evitan repetir
+                        // la misma consulta entre componentes.
+                        staleTime: 5 * 1000,
+                        refetchOnWindowFocus: true,
                     },
                 },
             })
